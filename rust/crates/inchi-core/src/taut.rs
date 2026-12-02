@@ -240,7 +240,9 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 let maxd: usize = 4;
                 let mergd: usize = 1;
                 let d = graph_dist(at, v1, v2);
-                if d <= mergd {
+                let sp2_mid = d == 2
+                    && at[v1].bonds.iter().any(|&(m, _)| m != v2 && at[m].bonds.iter().any(|&(w, _)| w == v2) && at[m].z == 6 && at[m].bonds.iter().any(|&(_, o)| o > 1));
+                if d <= mergd || sp2_mid {
                     pairs.push((v1, v2));
                 } else if d <= maxd {
                     return Err(NeedsBns(7));
