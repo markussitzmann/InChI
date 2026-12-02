@@ -62,6 +62,24 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             }
         }
     }
+    // N-oxides (N+-O-): the charge pair is removed in the result
+    for (i, a) in atoms_in.iter().enumerate() {
+        if nitro[i] || a.el_number != 7 || a.charge != 1 || a.num_h != 0 || a.radical != 0 {
+            continue;
+        }
+        let v = a.valence as usize;
+        let os: Vec<usize> = (0..v)
+            .map(|k| a.neighbor[k] as usize)
+            .filter(|&o| {
+                let b = &atoms_in[o];
+                b.el_number == 8 && b.valence == 1 && b.charge == -1 && b.num_h == 0
+            })
+            .collect();
+        if os.len() == 1 && (0..v).all(|k| a.bond_type[k] == 1 || a.bond_type[k] == 2 || a.bond_type[k] == 4) {
+            nitro[i] = true;
+            nitro[os[0]] = true;
+        }
+    }
     // proton-transfer normalisation of simple charges: anions (O-, S-, N-, halide-) take an H,
     // cations N+(H) lose one; the net charge becomes the /p layer
     let mut owned: Vec<InpAtom> = atoms_in.to_vec();
