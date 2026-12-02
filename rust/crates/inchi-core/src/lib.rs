@@ -298,6 +298,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         let st_symm: Vec<u16> = if c.symm.len() == m { c.symm.clone() } else { c.bare_symm.clone() };
         let mut stereo: Vec<(u16, i8)> = Vec::new();
         let mut orbit_par: Vec<(usize, i8)> = Vec::new();
+        let mut borb: Vec<((u16, u16), i8)> = Vec::new();
         let mut undefined_centre = false;
         let mut bstereo: Vec<(u16, u16, i8)> = Vec::new();
         let mut sym_ends = 0;
@@ -517,11 +518,22 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     if sa_.abs() < 1e-6 || sb_.abs() < 1e-6 {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
-                    if !tgroups.is_empty() {
+                    let ep_near = |x: usize| {
+                        let is_ep = |g: usize| tgroups.iter().any(|t| t.endpoints.contains(&g));
+                        let lx = newidx[x];
+                        is_ep(local[&lx]) || cadj[local[&lx]].iter().any(|&w| is_ep(w)) || cadj[local[&lx]].iter().any(|&w| cadj[w].iter().any(|&y| is_ep(y)))
+                    };
+                    if !tgroups.is_empty() && (ep_near(ia) || ep_near(ib)) {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                     let (r1, r2) = (c.canon_rank[li], c.canon_rank[lj]);
-                    bstereo.push((r1.max(r2), r1.min(r2), if (sa_ > 0.0) == (sb_ > 0.0) { 1 } else { 2 }));
+                    let par = if (sa_ > 0.0) == (sb_ > 0.0) { 1 } else { 2 };
+                    let key = (st_symm[li].max(st_symm[lj]), st_symm[li].min(st_symm[lj]));
+                    if borb.iter().any(|&(k, p)| k == key && p != par) {
+                        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO equiv-bonds {}", line!()); } return Err(Unsupported::Stereo) };
+                    }
+                    borb.push((key, par));
+                    bstereo.push((r1.max(r2), r1.min(r2), par));
                 }
             }
             bstereo.sort_unstable();
