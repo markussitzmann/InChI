@@ -5,10 +5,11 @@
 //! member of its cell in the ordered partition. The canonical labelling is the discrete
 //! partition reachable by individualisation/refinement that is best under the C order:
 //!
-//! * the CT is minimised lexicographically (as C does after its orbit-refinement step, see
-//!   [`canonicalize`]);
-//! * among the leaves that have exactly that CT, the one with the lexicographically smallest
-//!   H layer is chosen (second canonicalisation of C with the CT fixed).
+//! * the search tree is compared *level by level* (depth of individualisation): at each level the CT
+//!   segment contributed by the atoms that just became discrete is compared; the longer segment wins,
+//!   for equal lengths the lexicographically smaller one (see [`cmp_levels`]);
+//! * after the orbit-refinement step ([`canonicalize`]), among the leaves that have exactly the best
+//!   CT, the one with the lexicographically smallest H layer is chosen.
 //!
 //! The C code reaches the same labelling with automorphism pruning; here nodes are pruned by the
 //! level comparison against the best leaf and by orbits of automorphisms found from equal leaves.
@@ -121,16 +122,19 @@ struct Search<'a> {
 }
 
 /// Compare a node's level keys with the best leaf's over their common depth.
+/// `Greater` = node is better. At the first level where the keys differ, the one with the longer CT
+/// segment wins; for equal lengths the lexicographically smaller token sequence wins. (Determined
+/// empirically against the C implementation: see scripts/diff_inchi.py.)
 fn cmp_levels(ct: &[u16], ends: &[usize], bct: &[u16], bends: &[usize]) -> Ordering {
     for j in 0..ends.len().min(bends.len()) {
         let s = if j == 0 { 0 } else { ends[j - 1] };
         let (e, be) = (ends[j], bends[j]);
         if e != be {
-            return if e < be { Ordering::Greater } else { Ordering::Less };
+            return if e > be { Ordering::Greater } else { Ordering::Less };
         }
         let o = ct[s..e].cmp(&bct[s..be]);
         if o != Ordering::Equal {
-            return o;
+            return o.reverse();
         }
     }
     Ordering::Equal
@@ -159,14 +163,11 @@ impl Search<'_> {
             p += 1;
         }
         let (ct, starts) = ct_tokens(self.adj, &rank, &order, p);
-        ends.push(ct.len()); // (kept for diagnostics)
+        ends.push(ct.len());
         match self.pass {
             Pass::Ct => {
                 if let Some(b) = &self.best {
-                    // smaller CT is better: prune when the fixed prefix is already larger than the best one
-                    let bp = &b.ct[..b.starts[p]];
-                    let m = ct.len().min(bp.len());
-                    if ct[..m] > bp[..m] {
+                    if cmp_levels(&ct, &ends, &b.ct, &b.ends) == Ordering::Less {
                         return Ok(());
                     }
                 }
@@ -179,9 +180,6 @@ impl Search<'_> {
             }
         }
         if p == n {
-            if std::env::var_os("CANON_DEBUG").is_some() {
-                eprintln!("leaf path={:?} ends={:?} ct={:?}", self.path, ends, ct);
-            }
             let hs: Vec<u16> = order.iter().map(|&a| self.numh[a]).collect();
             // automorphisms from leaves equal to the first or to the best leaf
             let same = |c: &[u16], h: &[u16], pass: Pass, ct: &[u16], hs: &[u16]| c == ct && (pass == Pass::Ct || h == hs);
@@ -200,7 +198,7 @@ impl Search<'_> {
             }
             let better = match (&self.best, self.pass) {
                 (None, _) => true,
-                (Some(b), Pass::Ct) => ct < b.ct,
+                (Some(b), Pass::Ct) => cmp_levels(&ct, &ends, &b.ct, &b.ends) == Ordering::Greater,
                 (Some(b), Pass::H) => hs < b.hs,
             };
             if better {
@@ -219,7 +217,7 @@ impl Search<'_> {
         let mut tried: Vec<usize> = Vec::new();
         for v in cell {
             // orbit pruning with the automorphisms that fix the current path pointwise
-            if !tried.is_empty() && !self.gens.is_empty() && std::env::var_os("CANON_NOPRUNE").is_none() {
+            if !tried.is_empty() && !self.gens.is_empty() {
                 let mut uf: Vec<usize> = (0..n).collect();
                 fn find(uf: &mut [usize], x: usize) -> usize {
                     let mut r = x;
@@ -488,9 +486,6 @@ pub fn canonicalize(adj: &[Vec<usize>], inv: &[Vec<u32>], numh: &[u16]) -> Resul
         e = s;
     }
     let changed = changed_symm || rank1 != rank;
-    if std::env::var_os("CANON_DEBUG").is_some() {
-        eprintln!("gens={:?} symm={:?} rank0={:?} rank1={:?} changed={}", gens, symm, rank, rank1, changed);
-    }
     let (start_rank, start_order) = if changed { (rank1, order1) } else { (rank, order) };
     let b2 = if changed {
         let mut s = new(Pass::Ct, None);

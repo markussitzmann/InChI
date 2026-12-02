@@ -144,3 +144,40 @@ pub fn inchi_simple(atoms_in: &[InpAtom]) -> Result<String, Unsupported> {
     }
     Ok(s)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use inchi_mol::{read_inp_atoms, AtomOptions, Options, SdfReader};
+
+    fn inchi(sdf: &str) -> Result<String, Unsupported> {
+        let mut r = SdfReader::new(sdf.as_bytes());
+        let rec = r.next_record(Options::default());
+        let a = read_inp_atoms(&rec.molecule.unwrap(), rec.err, AtomOptions::default());
+        inchi_simple(&a.atoms[..a.num_atoms as usize])
+    }
+
+    fn mol(atoms: &[&str], bonds: &[(usize, usize, u8)]) -> String {
+        let mut s = format!("t\n\n\n{:3}{:3}  0  0  0  0  0  0  0  0999 V2000\n", atoms.len(), bonds.len());
+        for (i, a) in atoms.iter().enumerate() {
+            s += &format!("{:10.4}{:10.4}{:10.4} {:<3} 0  0  0  0  0  0  0  0  0  0  0  0\n", i as f64, (i % 2) as f64, 0.0, a);
+        }
+        for (a, b, t) in bonds {
+            s += &format!("{:3}{:3}{:3}  0\n", a, b, t);
+        }
+        s + "M  END\n$$$$\n"
+    }
+
+    #[test]
+    fn ethanol_and_benzene() {
+        assert_eq!(inchi(&mol(&["C", "C", "O"], &[(1, 2, 1), (2, 3, 1)])).unwrap(), "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3");
+        let ring: Vec<(usize, usize, u8)> = (1..=6).map(|i| (i, i % 6 + 1, if i % 2 == 1 { 2 } else { 1 })).collect();
+        assert_eq!(inchi(&mol(&["C"; 6], &ring)).unwrap(), "InChI=1S/C6H6/c1-2-4-6-5-3-1/h1-6H");
+    }
+
+    #[test]
+    fn single_atom_and_unsupported() {
+        assert_eq!(inchi(&mol(&["Ar"], &[])).unwrap(), "InChI=1S/Ar");
+        assert_eq!(inchi(&mol(&["C", "C"], &[(1, 2, 9)])), Err(Unsupported::OddBond));
+    }
+}
