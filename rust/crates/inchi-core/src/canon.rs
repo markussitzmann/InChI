@@ -451,6 +451,11 @@ fn automorphism_generators(adj: &[Vec<usize>], rank0: &[u16], order0: &[usize]) 
 /// 3. if atoms of one orbit carry different H counts, search the leaves with the same CT for the
 ///    smallest H layer.
 pub fn canonicalize(adj: &[Vec<usize>], inv: &[Vec<u32>], numh: &[u16]) -> Result<Canon, TooComplex> {
+    canonicalize_ex(adj, inv, numh).map(|x| x.0)
+}
+
+/// Like [`canonicalize`], also returning the partition (rank, order) the final search started from.
+pub fn canonicalize_ex(adj: &[Vec<usize>], inv: &[Vec<u32>], numh: &[u16]) -> Result<(Canon, Vec<u16>, Vec<usize>), TooComplex> {
     let n = adj.len();
     let mut order: Vec<usize> = (0..n).collect();
     order.sort_by(|&a, &b| inv[a].cmp(&inv[b]).then(a.cmp(&b)));
@@ -520,12 +525,12 @@ pub fn canonicalize(adj: &[Vec<usize>], inv: &[Vec<u32>], numh: &[u16]) -> Resul
     }
     let b = if need_h {
         let mut s = new(Pass::H, Some((b2.ct.clone(), b2.starts.clone())));
-        s.run(start_rank, start_order, Vec::new())?;
+        s.run(start_rank.clone(), start_order.clone(), Vec::new())?;
         s.best.unwrap_or(b2)
     } else {
         b2
     };
-    Ok(Canon { canon_rank: b.rank, order: b.order, ct: b.ct, symm })
+    Ok((Canon { canon_rank: b.rank, order: b.order, ct: b.ct, symm }, start_rank, start_order))
 }
 
 /// Canonical numbering of a tautomeric structure: `groups[g] = (endpoints, mobile H)`.
@@ -544,7 +549,7 @@ pub fn canonicalize_taut(
     let n = adj.len();
     let k = groups.len();
     let empty = vec![EMPTY_H_NUMBER; n];
-    let c0 = canonicalize(adj, inv, &empty)?;
+    let (c0, srank, sorder) = canonicalize_ex(adj, inv, &empty)?;
     // atom row starts of the bare CT
     let mut starts = Vec::with_capacity(n + 1);
     let mut pos = 0;
@@ -557,21 +562,10 @@ pub fn canonicalize_taut(
     }
     starts.push(c0.ct.len());
 
-    // start partition: bare invariants refined, then the group vertices
-    let mut order: Vec<usize> = (0..n).collect();
-    order.sort_by(|&a, &b| inv[a].cmp(&inv[b]).then(a.cmp(&b)));
-    let mut rank = vec![0u16; n + k];
-    let mut i = n;
-    while i > 0 {
-        let mut s = i - 1;
-        while s > 0 && inv[order[s - 1]] == inv[order[i - 1]] {
-            s -= 1;
-        }
-        for &a in &order[s..i] {
-            rank[a] = i as u16;
-        }
-        i = s;
-    }
+    // start partition: the one the bare search started from (so the bare CT stays reachable)
+    let order = sorder;
+    let mut rank = srank;
+    rank.resize(n + k, 0);
     let mut gorder: Vec<usize> = (0..k).collect();
     gorder.sort_by(|&a, &b| (groups[a].0.len(), a).cmp(&(groups[b].0.len(), b)));
     let mut e = k;
