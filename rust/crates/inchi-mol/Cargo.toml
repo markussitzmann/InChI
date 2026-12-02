@@ -1,0 +1,13 @@
+[package]
+name = "inchi-mol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Molfile / SDF reading for InChI (port of mol_fmt1-4.c)"
+
+[dependencies]
+inchi-data = { path = "../inchi-data" }
+
+[[bin]]
+name = "dump_mol"
+path = "src/bin/dump_mol.rs"

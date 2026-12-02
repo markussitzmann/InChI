@@ -1,0 +1,147 @@
+//! Line input that reproduces the C buffer semantics of `inchi_fgetsLf` and friends,
+//! including the stale bytes the C code leaves behind a NUL/CR/LF terminator
+//! (`line[MOL_FMT_MAXLINELEN]` is tested after the string was shortened).
+
+/// `MOL_FMT_INPLINELEN`: size of the C line buffer.
+pub const INPLINELEN: usize = 204;
+/// `MOL_FMT_MAXLINELEN`
+pub const MAXLINELEN: usize = 200;
+
+/// C `isspace` in the "C" locale.
+pub fn is_space(c: u8) -> bool {
+    matches!(c, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
+}
+
+/// A `char line[MOL_FMT_INPLINELEN]` buffer with C-string semantics.
+#[derive(Clone)]
+pub struct Line {
+    buf: [u8; INPLINELEN],
+}
+
+impl Default for Line {
+    fn default() -> Self {
+        Self::zeroed()
+    }
+}
+
+impl Line {
+    fn zeroed() -> Self {
+        Self { buf: [0; INPLINELEN] }
+    }
+    /// `strlen(line)`
+    pub fn len(&self) -> usize {
+        self.buf.iter().position(|&c| c == 0).unwrap_or(INPLINELEN)
+    }
+    pub fn is_empty(&self) -> bool {
+        self.buf[0] == 0
+    }
+    /// The C string (up to the first NUL).
+    pub fn bytes(&self) -> &[u8] {
+        &self.buf[..self.len()]
+    }
+    /// `line[MOL_FMT_MAXLINELEN] != 0`
+    pub fn too_long(&self) -> bool {
+        self.buf[MAXLINELEN] != 0
+    }
+    /// `line[MOL_FMT_MAXLINELEN] = '\0'`
+    pub fn cut_at_maxlen(&mut self) {
+        self.buf[MAXLINELEN] = 0;
+    }
+    /// `memcmp(line, s, n) == 0` on the raw buffer.
+    pub fn raw_starts_with(&self, s: &[u8]) -> bool {
+        self.buf[..s.len()] == *s
+    }
+    /// `remove_one_lf`
+    pub fn remove_one_lf(&mut self) {
+        let len = self.len();
+        if len > 0 && self.buf[len - 1] == b'\n' {
+            self.buf[len - 1] = 0;
+            if len >= 2 && self.buf[len - 2] == b'\r' {
+                self.buf[len - 2] = 0;
+            }
+        }
+    }
+    /// `remove_trailing_spaces`: only writes one NUL, leaving later bytes in place.
+    pub fn remove_trailing_spaces(&mut self) {
+        let mut idx = self.len() as isize - 1;
+        while idx >= 0 && is_space(self.buf[idx as usize]) {
+            idx -= 1;
+        }
+        self.buf[(idx + 1) as usize] = 0;
+    }
+}
+
+/// `strchr(s, '\n') != NULL` on a C string stored in `b`.
+fn cstr_has_newline(b: &[u8]) -> bool {
+    for &c in b {
+        if c == 0 {
+            return false;
+        }
+        if c == b'\n' {
+            return true;
+        }
+    }
+    false
+}
+
+/// A byte source yielding lines the way the C reader does.
+pub struct LineSource<'a> {
+    data: &'a [u8],
+    pos: usize,
+    /// Mirrors C `feof(f)`: set once a read attempt actually ran into end of input.
+    eof_hit: bool,
+}
+
+impl<'a> LineSource<'a> {
+    pub fn new(data: &'a [u8]) -> Self {
+        Self { data, pos: 0, eof_hit: false }
+    }
+
+    /// Equivalent of C `feof()` on the underlying stream.
+    pub fn at_eof(&self) -> bool {
+        self.eof_hit
+    }
+
+    /// `fgets(buf, size, f)`: raw bytes read (no terminator), `None` if nothing was read.
+    fn raw_fgets(&mut self, size: usize) -> Option<Vec<u8>> {
+        let mut out = Vec::new();
+        while out.len() < size - 1 {
+            if self.pos >= self.data.len() {
+                self.eof_hit = true;
+                break;
+            }
+            let c = self.data[self.pos];
+            self.pos += 1;
+            out.push(c);
+            if c == b'\n' {
+                break;
+            }
+        }
+        if out.is_empty() {
+            None
+        } else {
+            Some(out)
+        }
+    }
+
+    /// `inchi_fgetsLf(line, INPLINELEN, stream)`.
+    pub fn fgets_lf(&mut self) -> Option<Line> {
+        let first = self.raw_fgets(INPLINELEN)?;
+        let mut line = Line::zeroed();
+        line.buf[..first.len()].copy_from_slice(&first);
+        if !cstr_has_newline(&first) {
+            // bypass up to '\n' or up to end of file, whichever comes first
+            while let Some(t) = self.raw_fgets(64) {
+                if cstr_has_newline(&t) {
+                    break;
+                }
+            }
+        }
+        // fix CR CR LF line terminator: "q[0] = '\n'; q[1] = '\0';"
+        if let Some(q) = line.bytes().iter().position(|&c| c == b'\r') {
+            line.buf[q] = b'\n';
+            line.buf[q + 1] = 0;
+        }
+        Some(line)
+    }
+}

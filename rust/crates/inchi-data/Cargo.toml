@@ -1,0 +1,6 @@
+[package]
+name = "inchi-data"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Static chemical data tables for InChI (port of eldata.c)"

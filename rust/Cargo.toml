@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/inchi-key"]
+members = ["crates/inchi-key", "crates/inchi-data", "crates/inchi-mol"]
 
 [workspace.package]
 version = "0.1.0"
