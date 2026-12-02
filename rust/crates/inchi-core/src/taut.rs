@@ -5,7 +5,7 @@
 //! paths) is reported as [`NeedsBns`] so the caller can mark the structure unsupported.
 
 #[derive(Debug)]
-pub struct NeedsBns;
+pub struct NeedsBns(pub u8);
 
 /// One tautomeric group: endpoint atoms (local indices, ascending) and its mobile H count.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,18 +89,18 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
         }
     }
     if at.iter().any(|a| a.radical != 0 && endpoint_valence(a.z) > 0) || (any_candidate && at.iter().any(|a| a.radical != 0)) {
-        return Err(NeedsBns);
+        return Err(NeedsBns(1));
     }
     let has_alt = at.iter().any(|a| a.bonds.iter().any(|b| b.1 > 3));
     if has_alt && at.iter().any(|a| endpoint_valence(a.z) > 0) {
-        return Err(NeedsBns); // aromatic/alternating bonds: needs the BNS
+        return Err(NeedsBns(2)); // aromatic/alternating bonds: needs the BNS
     }
     if !any_candidate {
         return Ok(Vec::new());
     }
     for a in at {
         if a.charge != 0 || a.bonds.iter().any(|b| b.1 > 3) {
-            return Err(NeedsBns);
+            return Err(NeedsBns(3));
         }
     }
     for i in 0..n {
@@ -118,11 +118,14 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             }
             // S centerpoints: only primary N-H donors are mobile in C; others are not understood yet
             if at[z].z == 16 && at[z].bonds.iter().any(|&(e, _)| at[e].z == 7 && at[e].bonds.len() > 1) {
-                return Err(NeedsBns);
+                return Err(NeedsBns(4));
             }
             // N(=O)=O is normalised to the charge-separated form first
             if at[z].z == 7 && at[z].bonds.iter().map(|b| b.1 as i32).sum::<i32>() > 3 {
-                return Err(NeedsBns);
+                return Err(NeedsBns(5));
+            }
+            if at[z].z == 15 {
+                return Err(NeedsBns(8)); // phosphorus centres: group merging not understood
             }
             let mut n_poss_mobile = 0;
             let mut n_donor = 0;
@@ -171,28 +174,39 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 eps.push(e);
             }
             if eps.len() > 1 && n_poss_mobile > 0 && n_donor > 0 && n_acceptor > 0 {
-                if diff > 0 && eps.iter().any(|&e| group[e] == 0) {
-                    // new endpoints joining an existing group: needs the BNS to confirm
-                    return Err(NeedsBns);
-                }
-                if ngroup == 0 || diff > 0 {
-                    // merge all endpoints into one group
-                    next_group += 1;
-                    let id = next_group;
-                    let mut old: Vec<usize> = eps.iter().map(|&e| group[e]).filter(|&g| g != 0).collect();
-                    old.sort_unstable();
-                    old.dedup();
-                    for g in group.iter_mut() {
-                        if old.contains(g) {
-                            *g = id;
+                // FindAccessibleEndPoints: keep endpoints joined by alternating paths
+                let kept = find_accessible(at, &group, &eps);
+                if !kept.is_empty() {
+                    if ngroup == 0 || diff > 0 {
+                        // every equivalence class becomes (or extends/merges into) one t-group
+                        let mut classes: Vec<usize> = kept.iter().map(|k| k.1).collect();
+                        classes.sort_unstable();
+                        classes.dedup();
+                        for cl in classes {
+                            let members: Vec<usize> = kept.iter().filter(|k| k.1 == cl).map(|k| eps[k.0]).collect();
+                            let mut old: Vec<usize> = members.iter().map(|&e| group[e]).filter(|&g| g != 0).collect();
+                            old.sort_unstable();
+                            old.dedup();
+                            let id = match old.first() {
+                                Some(&g) => g,
+                                None => {
+                                    next_group += 1;
+                                    next_group
+                                }
+                            };
+                            for g in group.iter_mut() {
+                                if old.contains(g) {
+                                    *g = id;
+                                }
+                            }
+                            for &e in &members {
+                                group[e] = id;
+                            }
                         }
                     }
-                    for &e in &eps {
-                        group[e] = id;
+                    for k in &kept {
+                        taut_bond.insert((z.min(eps[k.0]), z.max(eps[k.0])));
                     }
-                }
-                for &e in &bondpos {
-                    taut_bond.insert((z.min(e), z.max(e)));
                 }
             }
         }
@@ -203,6 +217,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
         let a = &at[i];
         a.bonds.iter().map(|b| b.1 as i32).sum::<i32>() - a.bonds.len() as i32
     };
+    let pairs: Vec<(usize, usize)> = Vec::new();
     for v1 in 0..n {
         let d = group[v1] != 0 || endpoint_info(at, v1).map_or(false, |e| e.donor);
         if !d {
@@ -220,9 +235,48 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             let mut seen = vec![false; n];
             seen[v1] = true;
             if alt_path(at, &capv, v1, v2, v1, true, &mut used, &mut seen) {
-                return Err(NeedsBns);
+                if true {
+                    return Err(NeedsBns(7));
+                }
+                let _ = (v1, v2);
             }
         }
+    }
+    if !pairs.is_empty() {
+        // union-find over atoms: merge the classes of every connected pair
+        let mut uf: Vec<usize> = (0..n).collect();
+        fn find(uf: &mut [usize], x: usize) -> usize {
+            let mut r = x;
+            while uf[r] != r {
+                r = uf[r];
+            }
+            r
+        }
+        for k in 0..n {
+            for l in k + 1..n {
+                if group[k] != 0 && group[k] == group[l] {
+                    let (a, b) = (find(&mut uf, k), find(&mut uf, l));
+                    uf[a] = b;
+                }
+            }
+        }
+        for &(a, b) in &pairs {
+            let (x, y) = (find(&mut uf, a), find(&mut uf, b));
+            uf[x] = y;
+        }
+        let mut ids: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+        for k in 0..n {
+            let inclass = group[k] != 0 || pairs.iter().any(|p| p.0 == k || p.1 == k);
+            if inclass {
+                let r = find(&mut uf, k);
+                let nid = ids.len() + 1;
+                let id = *ids.entry(r).or_insert(nid);
+                group[k] = id;
+            }
+        }
+    }
+    if !at.iter().any(|a| a.z == 6) && group.iter().any(|&g| g != 0) {
+        return Err(NeedsBns(9)); // carbon-free ring systems: merging order not understood
     }
     let mut ids: Vec<usize> = group.iter().copied().filter(|&g| g != 0).collect();
     ids.sort_unstable();
@@ -293,4 +347,130 @@ fn alt_path(
         }
     }
     false
+}
+
+/// Donor/acceptor connection test of `bExistsAnyAltPath` (either direction).
+fn connected(at: &[TAtom], group: &[usize], a: usize, b: usize) -> bool {
+    let capv = |i: usize| -> i32 { at[i].bonds.iter().map(|x| x.1 as i32).sum::<i32>() - at[i].bonds.len() as i32 };
+    let try_dir = |d: usize, ac: usize| -> bool {
+        let donor = group[d] != 0 || endpoint_info(at, d).map_or(false, |e| e.donor);
+        let acc = group[ac] != 0 || endpoint_info(at, ac).map_or(false, |e| !e.donor);
+        if !donor || !acc || d == ac {
+            return false;
+        }
+        let mut used = Vec::new();
+        let mut seen = vec![false; at.len()];
+        seen[d] = true;
+        alt_path(at, &capv, d, ac, d, true, &mut used, &mut seen)
+    };
+    try_dir(a, b) || try_dir(b, a)
+}
+
+/// `FindAccessibleEndPoints`: returns `(index into eps, equivalence class)` for the endpoints that
+/// are connected to another endpoint by an alternating path.
+fn find_accessible(at: &[TAtom], group: &[usize], eps: &[usize]) -> Vec<(usize, usize)> {
+    let ne = eps.len();
+    let mut equ: Vec<usize> = eps.iter().map(|&e| group[e]).collect();
+    // representatives of the existing groups
+    let mut rep_atom: Vec<usize> = Vec::new();
+    let mut rep_equ: Vec<usize> = Vec::new();
+    let mut rep_ep: Vec<usize> = Vec::new();
+    for i in 0..ne {
+        if equ[i] != 0 && !rep_equ.contains(&equ[i]) {
+            rep_atom.push(eps[i]);
+            rep_equ.push(equ[i]);
+            rep_ep.push(i);
+        }
+    }
+    let mut found = 0;
+    for i in 0..rep_equ.len() {
+        for j in i + 1..rep_equ.len() {
+            if connected(at, group, rep_atom[i], rep_atom[j]) {
+                let (lo, hi) = (rep_equ[i].min(rep_equ[j]), rep_equ[i].max(rep_equ[j]));
+                for r in rep_equ.iter_mut() {
+                    if *r == hi {
+                        *r = lo;
+                        found += 1;
+                    }
+                }
+                for q in equ.iter_mut() {
+                    if *q == hi {
+                        *q = lo;
+                    }
+                }
+            }
+        }
+    }
+    if found > 0 {
+        let mut k = 0;
+        let mut keep_rep = vec![true; rep_equ.len()];
+        for i in 1..rep_equ.len() {
+            if (0..i).any(|j| rep_equ[j] == rep_equ[i] && keep_rep[j]) {
+                keep_rep[i] = false;
+            }
+        }
+        let (mut a2, mut e2, mut p2) = (Vec::new(), Vec::new(), Vec::new());
+        for i in 0..rep_equ.len() {
+            if keep_rep[i] {
+                a2.push(rep_atom[i]);
+                e2.push(rep_equ[i]);
+                p2.push(rep_ep[i]);
+                k += 1;
+            }
+        }
+        let _ = k;
+        rep_atom = a2;
+        rep_equ = e2;
+        rep_ep = p2;
+    }
+    let n_diff = rep_equ.len();
+    for i in 0..ne {
+        if equ[i] == 0 {
+            rep_atom.push(eps[i]);
+            rep_equ.push(0);
+            rep_ep.push(i);
+        }
+    }
+    let total = rep_equ.len();
+    let mut max_equ = at.len() + 1;
+    for i in 0..total {
+        for j in i + 1..total {
+            if !((rep_equ[i] != rep_equ[j] && (i >= n_diff || j >= n_diff)) || (rep_equ[i] == 0 && rep_equ[j] == 0)) {
+                continue;
+            }
+            if !connected(at, group, rep_atom[i], rep_atom[j]) {
+                continue;
+            }
+            if rep_equ[i] != 0 && rep_equ[j] != 0 {
+                let (lo, hi) = (rep_equ[i].min(rep_equ[j]), rep_equ[i].max(rep_equ[j]));
+                for r in rep_equ.iter_mut() {
+                    if *r == hi {
+                        *r = lo;
+                    }
+                }
+                for q in equ.iter_mut() {
+                    if *q == hi {
+                        *q = lo;
+                    }
+                }
+            } else if rep_equ[i] != 0 {
+                rep_equ[j] = rep_equ[i];
+                equ[rep_ep[j]] = rep_equ[i];
+            } else if rep_equ[j] != 0 {
+                rep_equ[i] = rep_equ[j];
+                equ[rep_ep[i]] = rep_equ[j];
+            } else {
+                rep_equ[i] = max_equ;
+                rep_equ[j] = max_equ;
+                equ[rep_ep[i]] = max_equ;
+                equ[rep_ep[j]] = max_equ;
+                max_equ += 1;
+            }
+        }
+    }
+    // drop endpoints without partners (IGNORE_SINGLE_ENDPOINTS)
+    (0..ne)
+        .filter(|&i| equ[i] != 0 && (0..ne).filter(|&k| equ[k] == equ[i]).count() > 1)
+        .map(|i| (i, equ[i]))
+        .collect()
 }

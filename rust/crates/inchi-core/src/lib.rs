@@ -171,7 +171,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 }
             })
             .collect();
-        let tgroups = taut::find_groups(&tat).map_err(|_| Unsupported::Tautomer)?;
+        let tgroups = taut::find_groups(&tat).map_err(|e| { if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("NEEDSBNS {}", e.0); } Unsupported::Tautomer })?;
         let mut is_ep = vec![false; m];
         for g in &tgroups {
             for &e in &g.endpoints {
