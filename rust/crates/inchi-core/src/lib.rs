@@ -474,7 +474,10 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     if sa.is_empty() || sb.is_empty() {
                         continue; // =CH2, =O ...: no stereo
                     }
-                    if (a.el_number != 6 && sb.len() == 2) || (b.el_number != 6 && sa.len() == 2) {
+                    let plain_n = |x: &InpAtom, ns: usize| x.el_number == 7 && x.charge == 0 && x.num_h == 0 && ns == 1 && x.valence == 2;
+                    let c_end = |x: &InpAtom, ns: usize| x.el_number == 6 && ns == 2;
+                    let c_n = (plain_n(a, sa.len()) && c_end(b, sb.len())) || (plain_n(b, sb.len()) && c_end(a, sa.len()));
+                    if !c_n && ((a.el_number != 6 && sb.len() == 2) || (b.el_number != 6 && sa.len() == 2)) {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) }; // C=N, N=N ...: lone-pair rules not implemented
                     }
                     let lc = |o: usize| local[&newidx[o]];
@@ -484,6 +487,10 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     }
                     if !(distinct(&sa) && distinct(&sb)) {
                         sym_ends += 1; // not stereogenic by constitution, unless other stereo breaks the tie
+                        // rigid polycycles can make the symmetric branches diastereotopic (C then keeps the bond)
+                        if polycyclic_at(&cadj, li) || polycyclic_at(&cadj, lj) {
+                            { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO polycyc {}", line!()); } return Err(Unsupported::Stereo) };
+                        }
                         continue;
                     }
                     if coincident || has_radical || members.iter().any(|&g| atoms_in[idx[g]].charge != 0) {
@@ -831,4 +838,45 @@ mod tests {
         assert_eq!(inchi(&mol(&["C", "C", "O", "O"], &[(1, 2, 1), (2, 3, 2), (2, 4, 1)])).unwrap(), "InChI=1S/C2H4O2/c1-2(3)4/h1H3,(H,3,4)");
         assert_eq!(inchi(&mol(&["C", "C", "O", "N"], &[(1, 2, 1), (2, 3, 2), (2, 4, 1)])).unwrap(), "InChI=1S/C2H5NO/c1-2(3)4/h1H3,(H2,3,4)");
     }
+}
+
+/// True if atom `v` lies in a ring system with cyclomatic number >= 2 (fused/bridged rings).
+fn polycyclic_at(adj: &[Vec<usize>], v: usize) -> bool {
+    let n = adj.len();
+    let connected_without = |a: usize, b: usize| {
+        let mut seen = vec![false; n];
+        seen[a] = true;
+        let mut st = vec![a];
+        while let Some(u) = st.pop() {
+            for &w in &adj[u] {
+                if (u == a && w == b) || (u == b && w == a) || seen[w] {
+                    continue;
+                }
+                seen[w] = true;
+                st.push(w);
+            }
+        }
+        seen[b]
+    };
+    let ring_edge = |a: usize, b: usize| connected_without(a, b);
+    // grow the component of ring bonds containing v
+    let mut comp = vec![false; n];
+    let mut st = vec![v];
+    comp[v] = true;
+    let mut edges = 0usize;
+    while let Some(u) = st.pop() {
+        for &w in &adj[u] {
+            if ring_edge(u, w) {
+                if u < w {
+                    edges += 1;
+                }
+                if !comp[w] {
+                    comp[w] = true;
+                    st.push(w);
+                }
+            }
+        }
+    }
+    let verts = comp.iter().filter(|&&x| x).count();
+    edges + 1 >= verts + 2
 }
