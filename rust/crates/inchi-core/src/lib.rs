@@ -127,7 +127,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         }
         let v = a.valence as usize;
         if !ignore_stereo && (a.z != 0.0 || a.bond_stereo[..v].iter().any(|&s| s != 0 && s != 1 && s != 6 && s != -1 && s != -6)) {
-            return Err(Unsupported::Stereo);
+            { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
         }
         if a.bond_type[..v].iter().any(|&b| b == 9) {
             return Err(Unsupported::OddBond);
@@ -296,6 +296,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             *counts.entry("H".into()).or_default() += total_h as u32;
         }
         let mut stereo: Vec<(u16, i8)> = Vec::new();
+        let mut orbit_par: Vec<(usize, i8)> = Vec::new();
         let mut undefined_centre = false;
         let mut bstereo: Vec<(u16, u16, i8)> = Vec::new();
         let mut sym_ends = 0;
@@ -335,7 +336,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     && (0..v).all(|k| a.bond_type[k] == 1 && a.bond_stereo[k] >= 0 && keep[a.neighbor[k] as usize])
                     && (v == 4 || (v == 3 && num_h[idx[g]] == 1));
                 if !ok {
-                    return Err(Unsupported::Stereo);
+                    { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                 }
                 // neighbours with canonical numbers; symmetric neighbours make the centre non-stereogenic
                 let mut nb: Vec<(u16, usize)> = (0..v).map(|k| {
@@ -345,7 +346,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 let mut syms: Vec<u16> = (0..v).map(|k| c.symm[local[&newidx[a.neighbor[k] as usize]]]).collect();
                 syms.sort_unstable();
                 if syms.windows(2).any(|w| w[0] == w[1]) {
-                    return Err(Unsupported::Stereo);
+                    { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                 }
                 nb.sort_unstable();
                 let pos = |k: usize| {
@@ -370,27 +371,40 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     let opposite = w.len() == 2 && (w[1] - w[0]) == 2;
                     let alternating = w.len() == 4 && (0..4).all(|j| dirs[j].1 != dirs[(j + 1) % 4].1);
                     if !(w.len() == 1 || (w.len() == 3 && same) || (opposite && same) || alternating) {
-                        return Err(Unsupported::Stereo);
+                        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                 }
                 if v == 3 && (0..3).any(|k| a.bond_stereo[k] == 1) && (0..3).any(|k| a.bond_stereo[k] == 6) {
-                    return Err(Unsupported::Stereo);
+                    { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                 }
                 if v == 3 && std::env::var_os("NOHALF").is_none() {
                     let mut ang: Vec<f64> = (0..3).map(|k| { let q = pos(k); q[1].atan2(q[0]) }).collect();
                     ang.sort_by(|a, b| a.partial_cmp(b).unwrap());
                     let gaps = [ang[1] - ang[0], ang[2] - ang[1], ang[0] + std::f64::consts::TAU - ang[2]];
                     if gaps.iter().any(|&g| g > std::f64::consts::PI - 0.01) {
-                        return Err(Unsupported::Stereo);
+                        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                 }
                 let sg = stereo::volume_sign([p[0], p[1], p[2], p[3]]);
                 if sg == 0 {
-                    return Err(Unsupported::Stereo);
+                    { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                 }
                 stereo.push((c.canon_rank[li], if sg > 0 { 1 } else { 2 }));
+                if c.symm.len() == m {
+                    orbit_par.push((c.symm[li] as usize, if sg > 0 { 1 } else { 2 }));
+                }
             }
             stereo.sort_unstable();
+            // possible meso compound: every orbit of stereocentres carries both parities equally
+            if orbit_par.len() == stereo.len() && stereo.len() >= 2 {
+                let mut orbs: Vec<usize> = orbit_par.iter().map(|x| x.0).collect();
+                orbs.sort_unstable();
+                orbs.dedup();
+                let balanced = orbs.iter().all(|&o| orbit_par.iter().filter(|x| x.0 == o && x.1 == 1).count() == orbit_par.iter().filter(|x| x.0 == o && x.1 == 2).count());
+                if balanced {
+                    { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO meso {}", line!()); } return Err(Unsupported::Stereo) };
+                }
+            }
             // cis/trans double bonds between sp2 carbons
             for (li, &g) in members.iter().enumerate() {
                 let a = &atoms_in[idx[g]];
@@ -429,7 +443,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         if ring + 1 < 8 {
                             continue;
                         }
-                        return Err(Unsupported::Stereo);
+                        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                     // substituents of each end
                     let subs = |x: &InpAtom, other: usize| -> Option<Vec<usize>> {
@@ -445,43 +459,46 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     };
                     let (ia, ib) = (idx[g], a.neighbor[k] as usize);
                     let cumulene = |x: &InpAtom| (0..x.valence as usize).filter(|&q| x.bond_type[q] == 2).count() > 1;
+                    if (a.valence == 1 && a.num_h == 0) || (b.valence == 1 && b.num_h == 0) {
+                        continue; // terminal =O, =S: no stereo possible
+                    }
                     if cumulene(a) || cumulene(b) {
-                        return Err(Unsupported::Stereo); // allenes / cumulenes
+                        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) }; // allenes / cumulenes
                     }
                     let (Some(sa), Some(sb)) = (subs(a, ib), subs(b, ia)) else {
                         continue;
                     };
                     if (sa.is_empty() && a.el_number == 7 && sb.len() == 2) || (sb.is_empty() && b.el_number == 7 && sa.len() == 2) {
-                        return Err(Unsupported::Stereo); // =NH imine
+                        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) }; // =NH imine
                     }
                     if sa.is_empty() || sb.is_empty() {
                         continue; // =CH2, =O ...: no stereo
                     }
                     if (a.el_number != 6 && sb.len() == 2) || (b.el_number != 6 && sa.len() == 2) {
-                        return Err(Unsupported::Stereo); // C=N, N=N ...: lone-pair rules not implemented
+                        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) }; // C=N, N=N ...: lone-pair rules not implemented
                     }
                     let lc = |o: usize| local[&newidx[o]];
                     let distinct = |sv: &Vec<usize>| sv.len() == 1 || c.symm[lc(sv[0])] != c.symm[lc(sv[1])];
                     if c.symm.len() != m {
-                        return Err(Unsupported::Stereo);
+                        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                     if !(distinct(&sa) && distinct(&sb)) {
                         sym_ends += 1; // not stereogenic by constitution, unless other stereo breaks the tie
                         continue;
                     }
                     if coincident || has_radical || members.iter().any(|&g| atoms_in[idx[g]].charge != 0) {
-                        return Err(Unsupported::Stereo);
+                        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                     // enamine-type substituents (N-H on the sp2 carbon): C's parity differs, not understood
                     if sa.iter().chain(sb.iter()).any(|&o| atoms_in[o].el_number == 7 && num_h[o] > 0) {
-                        return Err(Unsupported::Stereo);
+                        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                     if a.bond_stereo[k] == 3 || a.bond_type[k] != 2 {
-                        return Err(Unsupported::Stereo);
+                        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                     // nitrogen ends (oximes, imines, azo) need lone-pair rules: not handled
                     if a.el_number != 6 || b.el_number != 6 {
-                        return Err(Unsupported::Stereo);
+                        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                     let top = |sv: &Vec<usize>| *sv.iter().max_by_key(|&&o| c.canon_rank[lc(o)]).unwrap();
                     let (ta, tb) = (top(&sa), top(&sb));
@@ -490,10 +507,10 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     let cross = |o: usize, from: &InpAtom| ax[0] * (atoms_in[o].y - from.y) - ax[1] * (atoms_in[o].x - from.x);
                     let (sa_, sb_) = (cross(ta, pa), cross(tb, pa));
                     if sa_.abs() < 1e-6 || sb_.abs() < 1e-6 {
-                        return Err(Unsupported::Stereo);
+                        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                     if !tgroups.is_empty() {
-                        return Err(Unsupported::Stereo);
+                        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                     let (r1, r2) = (c.canon_rank[li], c.canon_rank[lj]);
                     bstereo.push((r1.max(r2), r1.min(r2), if (sa_ > 0.0) == (sb_ > 0.0) { 1 } else { 2 }));
@@ -501,10 +518,10 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             }
             bstereo.sort_unstable();
             if sym_ends > 0 && (sym_ends > 1 || !stereo.is_empty() || !bstereo.is_empty() || members.iter().any(|&g| { let x = &atoms_in[idx[g]]; (0..x.valence as usize).any(|k| x.bond_stereo[k] != 0) })) {
-                return Err(Unsupported::Stereo);
+                { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
             }
             if undefined_centre && !(stereo.is_empty() && bstereo.is_empty()) {
-                return Err(Unsupported::Stereo);
+                { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
             }
         }
         built.push(Component {
@@ -614,7 +631,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     // tetrahedral stereo (single stereo component only)
     let sc: Vec<usize> = (0..built.len()).filter(|&i| !built[i].stereo.is_empty() || !built[i].bstereo.is_empty()).collect();
     if sc.len() > 1 || (sc.len() == 1 && built.len() > 1) {
-        return Err(Unsupported::Stereo);
+        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
     }
     if let Some(&i) = sc.first() {
         let st = &built[i].stereo;
