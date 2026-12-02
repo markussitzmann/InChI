@@ -498,7 +498,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     let (Some(sa), Some(sb)) = (subs(a, ib), subs(b, ia)) else {
                         continue;
                     };
-                    if (sa.is_empty() && a.el_number == 7 && sb.len() == 2) || (sb.is_empty() && b.el_number == 7 && sa.len() == 2) {
+                    if (sa.is_empty() && a.el_number == 7 && !sb.is_empty()) || (sb.is_empty() && b.el_number == 7 && !sa.is_empty()) {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) }; // =NH imine
                     }
                     if sa.is_empty() || sb.is_empty() {
@@ -527,7 +527,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                     // enamine-type substituents (N-H on the sp2 carbon): C's parity differs, not understood
-                    if sa.iter().chain(sb.iter()).any(|&o| atoms_in[o].el_number == 7 && num_h[o] > 0) {
+                    if sa.iter().chain(sb.iter()).any(|&o| atoms_in[o].el_number == 7 && num_h[o] > 0 && (num_h[o] > 1 || tgroups.iter().any(|t| t.endpoints.contains(&local[&newidx[o]])))) {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                     if a.bond_stereo[k] == 3 || a.bond_type[k] != 2 {
