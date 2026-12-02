@@ -7,7 +7,7 @@ Oracle: C `inchi-1` (build-test/bin/inchi-1, Release). Differential scripts in `
 | 0 | Workspace, rustup toolchain (cargo 1.100.1) | done | `cargo test` green |
 | 1 | `inchi-key` (SHA-256, base-26, InChIKey) | done | `scripts/diff_key.py`: 0 mismatches / 4629 keys (ci/inchi 2188, ci/mcule 2000, CCDC 441) |
 | 2a | `inchi-mol` V2000 molfile/SDF reader + `inchi-data` element table | done | `scripts/diff_mol.sh` vs C oracle (`c-oracle/dump_mol.c`): byte-identical on 31,266 clean records (6 SDF corpora); `scripts/fuzz_mol.py`: 0 mismatches in 7,500 mutated inputs (error codes, `M  CHG/RAD/ISO`, aliases, CR/NUL/long lines) |
-| 2b | V3000 reader | not started | `test_io.sdf` (3 V3000 records) not yet matched |
+| 2b | V3000 reader (atoms, bonds, haptic ENDPTS, star atoms, collections STEABS/STEREL/STERAC, SGROUP/OBJ3D/LINKNODE skipping, `-` continuations) | done | byte-identical to C on `test_io.sdf` and 700 generated V3000 records (`scripts/gen_v3000.py`); 3,000 V3000 fuzz cases, 0 mismatches |
 | 3 | normalization, BNS, tautomers, stereo, canonicalization, layers | not started | |
 | 4 | extended features | not started | |
 | 5 | C-ABI / API | not started | |
@@ -15,4 +15,4 @@ Oracle: C `inchi-1` (build-test/bin/inchi-1, Release). Differential scripts in `
 Not yet covered in Phase 1: the xtra1/xtra2 hash-extension hex outputs and the `/p` protonation flag are ported but only the key itself is differentially tested.
 
 
-Oracle build: `scripts/build_c_oracle.sh build-test <out>` links `c-oracle/dump_mol.c` against the objects of an existing inchi-1 CMake build. Not yet ported in 2a: polymer Sgroups (`treat_polymers`), atom-number range checks (done later in `mol2atom.c`).
+Oracle build: `scripts/build_c_oracle.sh build-test <out>` links `c-oracle/dump_mol.c` against the objects of an existing inchi-1 CMake build. Not yet ported in phase 2: polymer Sgroups (`treat_polymers != 0`), the `treat_NPZz`/MolecularInorganics star-atom paths of V3000, atom-number range checks (done later in `mol2atom.c`). The C oracle covers `ReadMolfile` only; the conversion to the internal atom array (`mol2atom.c`) is the next sub-step.

@@ -4,6 +4,7 @@
 
 use crate::field::{strtol, Cursor};
 use crate::lines::{is_space, Line, LineSource};
+use crate::v3000;
 use crate::{MAXVAL, RADICAL_DOUBLET, RADICAL_SINGLET, RADICAL_TRIPLET, ZERO_ATW_DIFF};
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -48,6 +49,7 @@ pub struct Molecule {
     pub version: String,
     pub atoms: Vec<Atom>,
     pub bonds: Vec<Bond>,
+    pub v3000: Option<v3000::V3000>,
 }
 
 /// Reader options (the subset of the C parameters that affect parsing).
@@ -149,15 +151,18 @@ fn read_data_lines(src: &mut LineSource<'_>) -> (Option<Molecule>, i32) {
     if c_err != 0 {
         return (None, c_err + 20);
     }
-    if mol.version == "V3000" {
-        // V3000 is handled by the v3000 module in a later step.
-        return (None, crate::v3000::UNSUPPORTED);
+    let is_v3000 = mol.version == "V3000";
+    if is_v3000 {
+        let r = v3000::read_ctab_begin_and_counts(src, &mut mol);
+        if r != 0 {
+            return (None, r + 70);
+        }
     }
 
     mol.atoms = vec![Atom::default(); mol.n_atoms.max(1) as usize];
 
     // Atoms block
-    retcode = read_atoms(src, &mut mol, 0);
+    retcode = if is_v3000 { v3000::read_atoms(src, &mut mol, 0) } else { read_atoms(src, &mut mol, 0) };
     if retcode != 0 {
         if retcode < 0 {
             retcode = -retcode;
@@ -173,13 +178,27 @@ fn read_data_lines(src: &mut LineSource<'_>) -> (Option<Molecule>, i32) {
     }
     let mut prevcode = retcode;
     if !data_ended {
-        retcode = read_bonds(src, &mut mol, bonds_alloc, retcode);
+        retcode = if is_v3000 {
+            v3000::read_bonds(src, &mut mol, bonds_alloc, retcode)
+        } else {
+            read_bonds(src, &mut mol, bonds_alloc, retcode)
+        };
         if retcode != 0 {
             if retcode < 0 {
                 retcode = -retcode;
                 data_ended = true;
             }
             retcode = if prevcode != 0 { prevcode } else { retcode + 40 };
+        }
+        if is_v3000 {
+            retcode = v3000::read_tail_of_ctab(src, &mut mol, retcode);
+            if retcode != 0 {
+                if retcode < 0 {
+                    retcode = -retcode;
+                    data_ended = true;
+                }
+                retcode = if prevcode != 0 { prevcode } else { retcode + 70 };
+            }
         }
     }
     prevcode = retcode;
@@ -885,5 +904,29 @@ mod tests {
         assert_eq!(r.next_record(Options::default()).err, 0);
         assert_eq!(r.next_record(Options::default()).err, 0);
         assert_eq!(r.next_record(Options::default()).err, 11);
+    }
+
+    const V3000_ETHANOL: &str = "ethanol\n\n\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS 3 2 0 0 0\nM  V30 BEGIN ATOM\nM  V30 1 C 0 0 0 0\nM  V30 2 C 1 0 0 0 CHG=1\nM  V30 3 O 2 0 0 0 MASS=18\nM  V30 END ATOM\nM  V30 BEGIN BOND\nM  V30 1 1 1 2\nM  V30 2 1 2 3 CFG=3\nM  V30 END BOND\nM  V30 END CTAB\nM  END\n$$$$\n";
+
+    #[test]
+    fn reads_v3000() {
+        let r = read(V3000_ETHANOL);
+        assert_eq!(r.err, 0);
+        let m = r.molecule.unwrap();
+        assert_eq!((m.n_atoms, m.n_bonds, m.version.as_str()), (3, 2, "V3000"));
+        assert_eq!(m.atoms[1].charge, 1);
+        assert_eq!(m.atoms[2].mass_difference, 2); // 18 - 16
+        assert_eq!(m.bonds[1].bond_stereo, 6); // CFG=3 (down) -> V2000 convention 6
+        // missing END CTAB -> 1 + 70
+        let bad = V3000_ETHANOL.replace("M  V30 END CTAB\n", "");
+        assert_eq!(read(&bad).err, 71);
+    }
+
+    #[test]
+    fn v3000_star_atoms_are_dropped() {
+        let s = V3000_ETHANOL.replace("3 O 2", "3 * 2");
+        let m = read(&s).molecule.unwrap();
+        assert_eq!(m.n_atoms, 2);
+        assert_eq!(m.v3000.unwrap().n_star_atoms, 1);
     }
 }

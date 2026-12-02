@@ -46,6 +46,27 @@ int main(int argc, char** argv)
             MOL_FMT_BOND* b = &m->ctab.bonds[i];
             printf("B %d %d %d %d %d\n", i + 1, (int)b->atnum1, (int)b->atnum2, (int)b->bond_type, (int)b->bond_stereo);
         }
+        if (m->ctab.v3000)
+        {
+            MOL_FMT_v3000* v = m->ctab.v3000;
+            int k, j, nn;
+            printf("V3000 star=%d nonstar=%d sgroups=%d n3d=%d haptic=%d steabs=%d sterel=%d sterac=%d coll=%d nonhaptic=%d\n",
+                   v->n_star_atoms, v->n_non_star_atoms, v->n_sgroups, v->n_3d_constraints, v->n_haptic_bonds,
+                   v->n_steabs, v->n_sterel, v->n_sterac, v->n_collections, v->n_non_haptic_bonds);
+            nn = v->n_star_atoms + v->n_non_star_atoms;
+            for (k = 0; k < nn && v->atom_index_orig; k++)
+                printf("AI %d %d %d\n", k + 1, v->atom_index_orig[k], v->atom_index_fin[k]);
+            for (k = 0; k < v->n_haptic_bonds; k++)
+            {
+                int* l = v->haptic_bonds->lists[k];
+                printf("HB");
+                for (j = 0; j < l[2] + 3; j++) printf(" %d", l[j]);
+                printf("\n");
+            }
+            for (k = 0; k < v->n_steabs; k++) { int* l = v->steabs->lists[k]; printf("SA"); for (j = 0; j < l[1] + 2; j++) printf(" %d", l[j]); printf("\n"); }
+            for (k = 0; k < v->n_sterel; k++) { int* l = v->sterel->lists[k]; printf("SR"); for (j = 0; j < l[1] + 2; j++) printf(" %d", l[j]); printf("\n"); }
+            for (k = 0; k < v->n_sterac; k++) { int* l = v->sterac->lists[k]; printf("SC"); for (j = 0; j < l[1] + 2; j++) printf(" %d", l[j]); printf("\n"); }
+        }
         FreeMolfileData(m);
         if (feof(f)) break;
     }

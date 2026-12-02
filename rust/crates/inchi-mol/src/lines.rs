@@ -124,6 +124,65 @@ impl<'a> LineSource<'a> {
         }
     }
 
+    /// `fgetc(f)`: `None` at end of input (and `feof` becomes true).
+    fn getc(&mut self) -> Option<u8> {
+        if self.pos >= self.data.len() {
+            self.eof_hit = true;
+            return None;
+        }
+        let c = self.data[self.pos];
+        self.pos += 1;
+        Some(c)
+    }
+
+    /// `get_V3000_input_line_to_strbuf`: reads one logical V3000 line (joining `-` continuations,
+    /// dropping the `M  V30 ` prefixes and trailing spaces). `None` corresponds to a C return
+    /// value < 1 (end of input, a line that is not an `M  V30 ` line, or an empty line).
+    pub fn v3000_line(&mut self) -> Option<Vec<u8>> {
+        const PREFIX: &[u8] = b"M  V30 ";
+        let mut buf: Vec<u8> = Vec::new();
+        let mut old_used = 0usize;
+        loop {
+            // inchi_strbuf_addline(buf, stream, crlf2lf = 1, preserve_lf = 0)
+            let mut got_nl = false;
+            while let Some(c) = self.getc() {
+                buf.push(c);
+                if c == b'\n' {
+                    got_nl = true;
+                    break;
+                }
+            }
+            if got_nl {
+                let n = buf.len();
+                if n > 2 && buf[n - 2] == b'\r' {
+                    buf[n - 2] = b'\n';
+                    buf.pop();
+                }
+                buf.pop();
+            }
+            if buf.len() < old_used + 8 || &buf[old_used..old_used + 7] != PREFIX {
+                return None;
+            }
+            buf.drain(old_used..old_used + 7);
+            if buf.last() != Some(&b'-') {
+                break;
+            }
+            buf.pop();
+            old_used = buf.len();
+        }
+        if let Some(z) = buf.iter().position(|&c| c == 0) {
+            buf.truncate(z);
+        }
+        while buf.last().is_some_and(|&c| is_space(c)) {
+            buf.pop();
+        }
+        if buf.is_empty() {
+            None
+        } else {
+            Some(buf)
+        }
+    }
+
     /// `inchi_fgetsLf(line, INPLINELEN, stream)`.
     pub fn fgets_lf(&mut self) -> Option<Line> {
         let first = self.raw_fgets(INPLINELEN)?;

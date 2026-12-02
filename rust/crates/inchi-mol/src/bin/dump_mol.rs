@@ -34,6 +34,27 @@ fn main() {
                 for (i, b) in m.bonds.iter().take(m.n_bonds as usize).enumerate() {
                     let _ = writeln!(out, "B {} {} {} {} {}", i + 1, b.atnum1, b.atnum2, b.bond_type, b.bond_stereo);
                 }
+                if let Some(v) = &m.v3000 {
+                    let _ = writeln!(
+                        out,
+                        "V3000 star={} nonstar={} sgroups={} n3d={} haptic={} steabs={} sterel={} sterac={} coll={} nonhaptic={}",
+                        v.n_star_atoms, v.n_non_star_atoms, v.n_sgroups, v.n_3d_constraints, v.haptic_bonds.len(),
+                        v.steabs.len(), v.sterel.len(), v.sterac.len(), v.n_collections, v.n_non_haptic_bonds
+                    );
+                    let nn = (v.n_star_atoms + v.n_non_star_atoms) as usize;
+                    for k in 0..nn.min(v.atom_index_orig.len()) {
+                        let _ = writeln!(out, "AI {} {} {}", k + 1, v.atom_index_orig[k], v.atom_index_fin[k]);
+                    }
+                    for (tag, lists) in [("HB", &v.haptic_bonds), ("SA", &v.steabs), ("SR", &v.sterel), ("SC", &v.sterac)] {
+                        for l in lists {
+                            let _ = write!(out, "{tag}");
+                            for x in l {
+                                let _ = write!(out, " {x}");
+                            }
+                            let _ = writeln!(out);
+                        }
+                    }
+                }
             }
         }
         if rdr.at_eof() {

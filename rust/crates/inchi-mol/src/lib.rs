@@ -6,6 +6,7 @@ mod lines;
 mod v2000;
 mod v3000;
 
+pub use v3000::V3000;
 pub use v2000::{read_record, to_bytes, Atom, Bond, Header, Molecule, Options, Record, SdfReader};
 
 /// `MAXVAL`: maximum number of bonds per atom (incomdef.h).
