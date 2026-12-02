@@ -3,6 +3,14 @@
 version = 4
 
 [[package]]
+name = "inchi-core"
+version = "0.1.0"
+dependencies = [
+ "inchi-data",
+ "inchi-mol",
+]
+
+[[package]]
 name = "inchi-data"
 version = "0.1.0"
 

@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""Compare Rust inchi-simple with the C inchi-1 on the records of an SDF.
+usage: diff_inchi.py <c inchi-1> <rust inchi-simple> file.sdf [max_records] [offset]
+Only the first line of each C result (InChI=...) is compared. Categories:
+  match / mismatch (both produced a string) / unsupported (Rust declined) / error."""
+import sys, os, subprocess, tempfile, collections
+from concurrent.futures import ThreadPoolExecutor
+
+c_exe, r_exe, path = sys.argv[1:4]
+maxn = int(sys.argv[4]) if len(sys.argv) > 4 else 10**9
+off = int(sys.argv[5]) if len(sys.argv) > 5 else 0
+data = open(path, 'rb').read()
+recs, cur = [], []
+for line in data.splitlines(keepends=True):
+    cur.append(line)
+    if line.startswith(b'$$$$'):
+        recs.append(b''.join(cur)); cur = []
+recs = recs[off:off + maxn]
+tmp = tempfile.mkdtemp()
+sub = os.path.join(tmp, 'sub.sdf'); open(sub, 'wb').write(b''.join(recs))
+rust = subprocess.run([r_exe, sub], capture_output=True, text=True, errors='replace').stdout.splitlines()
+rust = rust[:len(recs)]
+
+def run_c(i):
+    f = os.path.join(tmp, f'r{i}.sdf'); o = os.path.join(tmp, f'r{i}.out')
+    open(f, 'wb').write(recs[i])
+    subprocess.run([c_exe, f, o, '-AuxNone', '-NoLabels', '-Key'][:5], capture_output=True)
+    try:
+        for l in open(o, errors='replace'):
+            if l.startswith('InChI='):
+                return l.strip()
+    except FileNotFoundError:
+        pass
+    return None
+
+with ThreadPoolExecutor(8) as ex:
+    cres = list(ex.map(run_c, range(len(recs))))
+cat = collections.Counter(); bad = []
+unsup = collections.Counter()
+for i, (c, r) in enumerate(zip(cres, rust)):
+    if r.startswith('UNSUPPORTED'):
+        cat['unsupported'] += 1; unsup[r.split()[1]] += 1
+    elif r.startswith('ERROR') or c is None:
+        cat['error' if c is None and r.startswith('ERROR') else 'err-mismatch'] += 1
+    elif c == r:
+        cat['match'] += 1
+    else:
+        import re
+        layers = c.split('/')[2:]
+        extra = {l[0] for l in layers if l[0] not in 'ch'} | ({'taut'} if re.search(r'\(H', c) else set())
+        if extra:
+            cat['mismatch-out-of-scope'] += 1
+            for e in extra: unsup['C has /' + e if e != 'taut' else 'C has mobile H'] += 1
+        else:
+            cat['MISMATCH'] += 1; bad.append((off + i, c, r))
+print(dict(cat), 'of', len(recs))
+print('unsupported reasons:', dict(unsup))
+for i, c, r in bad[:12]:
+    print(f'#{i}\n  C   {c}\n  Rust{r}')

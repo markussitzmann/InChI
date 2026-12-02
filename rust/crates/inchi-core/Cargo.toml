@@ -1,0 +1,14 @@
+[package]
+name = "inchi-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "InChI generation pipeline (canonical numbering and layer strings)"
+
+[dependencies]
+inchi-data = { path = "../inchi-data" }
+inchi-mol = { path = "../inchi-mol" }
+
+[[bin]]
+name = "inchi-simple"
+path = "src/bin/inchi_simple.rs"
