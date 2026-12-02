@@ -192,9 +192,17 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             let gi: Vec<(Vec<usize>, u16)> = tgroups.iter().map(|g| (g.endpoints.clone(), g.num_h as u16)).collect();
             let (c, gord) = canon::canonicalize_taut(&cadj, &inv, &numh, &gi).map_err(|_| Unsupported::TooSymmetric)?;
             let mut tv: Vec<u16> = vec![gord.len() as u16];
-            for &g in &gord {
-                let mut eps: Vec<u16> = tgroups[g].endpoints.iter().map(|&e| c.canon_rank[e]).collect();
-                eps.sort_unstable();
+            // groups with equally many endpoints are ordered by their canonical endpoint lists
+            let mut keyed: Vec<(Vec<u16>, i32, usize)> = gord
+                .iter()
+                .map(|&g| {
+                    let mut e: Vec<u16> = tgroups[g].endpoints.iter().map(|&x| c.canon_rank[x]).collect();
+                    e.sort_unstable();
+                    (e, tgroups[g].num_h, g)
+                })
+                .collect();
+            keyed.sort_by(|a, b| a.0.len().cmp(&b.0.len()).then(a.0.cmp(&b.0)).then(a.1.cmp(&b.1)));
+            for (eps, _, g) in keyed {
                 tv.push(2 + eps.len() as u16);
                 tv.push(tgroups[g].num_h as u16);
                 tv.push(0);
@@ -212,6 +220,10 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         }
         let mut stereo: Vec<(u16, i8)> = Vec::new();
         let mut undefined_centre = false;
+        let mut bstereo: Vec<(u16, u16, i8)> = Vec::new();
+        let mut sym_ends = 0;
+        let coincident = (0..atoms_in.len()).any(|i| (i + 1..atoms_in.len()).any(|j| (atoms_in[i].x - atoms_in[j].x).abs() < 1e-3 && (atoms_in[i].y - atoms_in[j].y).abs() < 1e-3));
+        let has_radical = members.iter().any(|&g| atoms_in[idx[g]].radical != 0);
         if !ignore_stereo {
             for (li, &g) in members.iter().enumerate() {
                 let a = &atoms_in[idx[g]];
@@ -302,11 +314,124 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 stereo.push((c.canon_rank[li], if sg > 0 { 1 } else { 2 }));
             }
             stereo.sort_unstable();
-            if undefined_centre && !stereo.is_empty() {
+            // cis/trans double bonds between sp2 carbons
+            for (li, &g) in members.iter().enumerate() {
+                let a = &atoms_in[idx[g]];
+                let v = a.valence as usize;
+                for k in 0..v {
+                    let h = a.neighbor[k] as usize;
+                    if a.radical != 0 || atoms_in[h].radical != 0 {
+                        continue;
+                    }
+                    if a.bond_type[k] != 2 || !keep[h] {
+                        continue;
+                    }
+                    let lj = local[&newidx[h]];
+                    if lj < li {
+                        continue;
+                    }
+                    let b = &atoms_in[h];
+                    
+                    // ring bonds: shortest ring through the bond
+                    let ring = {
+                        let mut dist = vec![usize::MAX; m];
+                        dist[li] = 0;
+                        let mut q = std::collections::VecDeque::from([li]);
+                        while let Some(u) = q.pop_front() {
+                            for &w in &cadj[u] {
+                                if (u == li && w == lj) || dist[w] != usize::MAX {
+                                    continue;
+                                }
+                                dist[w] = dist[u] + 1;
+                                q.push_back(w);
+                            }
+                        }
+                        dist[lj]
+                    };
+                    if ring != usize::MAX {
+                        if ring + 1 < 8 {
+                            continue;
+                        }
+                        return Err(Unsupported::Stereo);
+                    }
+                    // substituents of each end
+                    let subs = |x: &InpAtom, other: usize| -> Option<Vec<usize>> {
+                        let xv = x.valence as usize;
+                        if (0..xv).filter(|&q| x.bond_type[q] == 2).count() != 1 || (0..xv).any(|q| x.bond_type[q] > 2) {
+                            return None; // cumulene / aromatic: not handled
+                        }
+                        let s: Vec<usize> = (0..xv).map(|q| x.neighbor[q] as usize).filter(|&o| o != other && keep[o]).collect();
+                        if s.len() > 2 {
+                            return None;
+                        }
+                        Some(s)
+                    };
+                    let (ia, ib) = (idx[g], a.neighbor[k] as usize);
+                    let cumulene = |x: &InpAtom| (0..x.valence as usize).filter(|&q| x.bond_type[q] == 2).count() > 1;
+                    if cumulene(a) || cumulene(b) {
+                        return Err(Unsupported::Stereo); // allenes / cumulenes
+                    }
+                    let (Some(sa), Some(sb)) = (subs(a, ib), subs(b, ia)) else {
+                        continue;
+                    };
+                    if (sa.is_empty() && a.el_number == 7 && sb.len() == 2) || (sb.is_empty() && b.el_number == 7 && sa.len() == 2) {
+                        return Err(Unsupported::Stereo); // =NH imine
+                    }
+                    if sa.is_empty() || sb.is_empty() {
+                        continue; // =CH2, =O ...: no stereo
+                    }
+                    if (a.el_number != 6 && sb.len() == 2) || (b.el_number != 6 && sa.len() == 2) {
+                        return Err(Unsupported::Stereo); // C=N, N=N ...: lone-pair rules not implemented
+                    }
+                    let lc = |o: usize| local[&newidx[o]];
+                    let distinct = |sv: &Vec<usize>| sv.len() == 1 || c.symm[lc(sv[0])] != c.symm[lc(sv[1])];
+                    if c.symm.len() != m {
+                        return Err(Unsupported::Stereo);
+                    }
+                    if !(distinct(&sa) && distinct(&sb)) {
+                        sym_ends += 1; // not stereogenic by constitution, unless other stereo breaks the tie
+                        continue;
+                    }
+                    if coincident || has_radical || members.iter().any(|&g| atoms_in[idx[g]].charge != 0) {
+                        return Err(Unsupported::Stereo);
+                    }
+                    // enamine-type substituents (N-H on the sp2 carbon): C's parity differs, not understood
+                    if sa.iter().chain(sb.iter()).any(|&o| atoms_in[o].el_number == 7 && num_h[o] > 0) {
+                        return Err(Unsupported::Stereo);
+                    }
+                    if a.bond_stereo[k] == 3 || a.bond_type[k] != 2 {
+                        return Err(Unsupported::Stereo);
+                    }
+                    // nitrogen ends (oximes, imines, azo) need lone-pair rules: not handled
+                    if a.el_number != 6 || b.el_number != 6 {
+                        return Err(Unsupported::Stereo);
+                    }
+                    let top = |sv: &Vec<usize>| *sv.iter().max_by_key(|&&o| c.canon_rank[lc(o)]).unwrap();
+                    let (ta, tb) = (top(&sa), top(&sb));
+                    let (pa, pb) = (&atoms_in[ia], &atoms_in[ib]);
+                    let ax = [pb.x - pa.x, pb.y - pa.y];
+                    let cross = |o: usize, from: &InpAtom| ax[0] * (atoms_in[o].y - from.y) - ax[1] * (atoms_in[o].x - from.x);
+                    let (sa_, sb_) = (cross(ta, pa), cross(tb, pa));
+                    if sa_.abs() < 1e-6 || sb_.abs() < 1e-6 {
+                        return Err(Unsupported::Stereo);
+                    }
+                    if !tgroups.is_empty() {
+                        return Err(Unsupported::Stereo);
+                    }
+                    let (r1, r2) = (c.canon_rank[li], c.canon_rank[lj]);
+                    bstereo.push((r1.max(r2), r1.min(r2), if (sa_ > 0.0) == (sb_ > 0.0) { 1 } else { 2 }));
+                }
+            }
+            bstereo.sort_unstable();
+            if sym_ends > 0 && (sym_ends > 1 || !stereo.is_empty() || !bstereo.is_empty() || members.iter().any(|&g| { let x = &atoms_in[idx[g]]; (0..x.valence as usize).any(|k| x.bond_stereo[k] != 0) })) {
+                return Err(Unsupported::Stereo);
+            }
+            if undefined_centre && !(stereo.is_empty() && bstereo.is_empty()) {
                 return Err(Unsupported::Stereo);
             }
         }
         built.push(Component {
+            bstereo,
             stereo,
             formula: layers::hill_formula(&counts),
             natoms: m,
@@ -405,12 +530,20 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         s.push_str(&parts.join(";"));
     }
     // tetrahedral stereo (single stereo component only)
-    let sc: Vec<usize> = (0..built.len()).filter(|&i| !built[i].stereo.is_empty()).collect();
+    let sc: Vec<usize> = (0..built.len()).filter(|&i| !built[i].stereo.is_empty() || !built[i].bstereo.is_empty()).collect();
     if sc.len() > 1 || (sc.len() == 1 && built.len() > 1) {
         return Err(Unsupported::Stereo);
     }
     if let Some(&i) = sc.first() {
         let st = &built[i].stereo;
+        if !built[i].bstereo.is_empty() {
+            let txt: Vec<String> = built[i].bstereo.iter().map(|&(h, l, p)| format!("{h}-{l}{}", if p == 1 { '-' } else { '+' })).collect();
+            s.push_str("/b");
+            s.push_str(&txt.join(","));
+        }
+        if st.is_empty() {
+            return Ok(s);
+        }
         let inverted = st[0].1 == 2;
         let txt: Vec<String> = st
             .iter()
@@ -459,6 +592,7 @@ fn taut_string(tv: &[u16]) -> String {
 }
 
 struct Component {
+    bstereo: Vec<(u16, u16, i8)>,
     stereo: Vec<(u16, i8)>,
     formula: String,
     natoms: usize,
