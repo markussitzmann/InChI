@@ -47,7 +47,7 @@ for i, (c, r) in enumerate(zip(cres, rust)):
     else:
         import re
         layers = c.split('/')[2:]
-        extra = {l[0] for l in layers if l[0] not in 'ch'} | ({'taut'} if re.search(r'\(H', c) else set())
+        extra = {l[0] for l in layers if l[0] not in 'ch'}
         if extra:
             cat['mismatch-out-of-scope'] += 1
             for e in extra: unsup['C has /' + e if e != 'taut' else 'C has mobile H'] += 1

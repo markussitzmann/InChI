@@ -3,6 +3,7 @@
 
 pub mod canon;
 pub mod layers;
+pub mod taut;
 
 use inchi_data::ELEMENTS;
 use inchi_mol::InpAtom;
@@ -19,6 +20,7 @@ pub enum Unsupported {
     OddBond,
     ExplicitH,
     TooSymmetric,
+    Tautomer,
 }
 
 /// Generate `InChI=1S/...` for the supported subset.
@@ -36,6 +38,10 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         if a.iso_atw_diff != 0 || a.num_iso_h.iter().any(|&x| x != 0) {
             return Err(Unsupported::Isotopes);
         }
+        // charges need the normalization stage (neutralisation, /q /p layers)
+        if a.charge != 0 {
+            return Err(Unsupported::Charge);
+        }
         let v = a.valence as usize;
         if !ignore_stereo && a.bond_stereo[..v].iter().any(|&s| s != 0) {
             return Err(Unsupported::Stereo);
@@ -45,6 +51,23 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         }
         if ELEMENTS.get(a.el_number as usize + 1).map_or(false, |e| e.el_type != 0) {
             return Err(Unsupported::Metal);
+        }
+    }
+    // valence-abnormal atoms get proton-transfer/other normalisation that is not implemented
+    for (i, a) in atoms_in.iter().enumerate() {
+        let v = a.valence as usize;
+        let hv: i32 = a.num_h as i32 + a.chem_bonds_valence as i32;
+        let max = match a.el_number {
+            9 | 17 | 35 | 53 => 1,
+            8 => 2,
+            7 => 5,
+            6 => 4,
+            _ => i32::MAX,
+        };
+        let n_oxo = (0..v).filter(|&k| a.bond_type[k] == 2 && atoms_in[a.neighbor[k] as usize].el_number == 8).count();
+        if (a.el_number == 7 && a.charge == 0 && hv > 3 && n_oxo == 0) || hv > max || (matches!(a.el_number, 9 | 17 | 35 | 53) && v > 1) {
+            let _ = i;
+            return Err(Unsupported::OddBond);
         }
     }
     // remove terminal explicit hydrogens
@@ -126,14 +149,53 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 vec![hill, cadj[i].len() as u32]
             })
             .collect();
-        let numh: Vec<u16> = members
+        let tat: Vec<taut::TAtom> = members
             .iter()
             .map(|&g| {
-                let h = num_h[idx[g]];
-                if h > 0 { canon::BASE_H_NUMBER + h as u16 } else { canon::EMPTY_H_NUMBER }
+                let a = &atoms_in[idx[g]];
+                taut::TAtom {
+                    z: a.el_number,
+                    num_h: num_h[idx[g]],
+                    charge: a.charge,
+                    radical: a.radical,
+                    bonds: (0..a.valence as usize)
+                        .filter(|&k| keep[a.neighbor[k] as usize])
+                        .map(|k| (local[&newidx[a.neighbor[k] as usize]], a.bond_type[k] as u8))
+                        .collect(),
+                }
             })
             .collect();
-        let c = canon::canonicalize(&cadj, &inv, &numh).map_err(|_| Unsupported::TooSymmetric)?;
+        let tgroups = taut::find_groups(&tat).map_err(|_| Unsupported::Tautomer)?;
+        let mut is_ep = vec![false; m];
+        for g in &tgroups {
+            for &e in &g.endpoints {
+                is_ep[e] = true;
+            }
+        }
+        let numh: Vec<u16> = members
+            .iter()
+            .enumerate()
+            .map(|(i, &g)| {
+                let h = num_h[idx[g]];
+                if h > 0 && !is_ep[i] { canon::BASE_H_NUMBER + h as u16 } else { canon::EMPTY_H_NUMBER }
+            })
+            .collect();
+        let (c, tvec) = if tgroups.is_empty() {
+            (canon::canonicalize(&cadj, &inv, &numh).map_err(|_| Unsupported::TooSymmetric)?, Vec::new())
+        } else {
+            let gi: Vec<(Vec<usize>, u16)> = tgroups.iter().map(|g| (g.endpoints.clone(), g.num_h as u16)).collect();
+            let (c, gord) = canon::canonicalize_taut(&cadj, &inv, &numh, &gi).map_err(|_| Unsupported::TooSymmetric)?;
+            let mut tv: Vec<u16> = vec![gord.len() as u16];
+            for &g in &gord {
+                let mut eps: Vec<u16> = tgroups[g].endpoints.iter().map(|&e| c.canon_rank[e]).collect();
+                eps.sort_unstable();
+                tv.push(2 + eps.len() as u16);
+                tv.push(tgroups[g].num_h as u16);
+                tv.push(0);
+                tv.extend(eps);
+            }
+            (c, tv)
+        };
         let mut counts: BTreeMap<String, u32> = BTreeMap::new();
         for &g in members {
             *counts.entry(sym(g)).or_default() += 1;
@@ -145,11 +207,12 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         built.push(Component {
             formula: layers::hill_formula(&counts),
             natoms: m,
-            nat: c.order.iter().map(|&a| atoms_in[idx[members[a]]].el_number).collect(),
-            h: c.order.iter().map(|&a| num_h[idx[members[a]]]).collect(),
+            nat: c.order.iter().take(m).map(|&a| atoms_in[idx[members[a]]].el_number).collect(),
+            h: c.order.iter().take(m).map(|&a| if is_ep[a] { 0 } else { num_h[idx[members[a]]] }).collect(),
+            tvec,
             h_total: total_h,
             charge: members.iter().map(|&g| atoms_in[idx[g]].charge as i32).sum(),
-            ct: c.ct,
+            ct: c.ct[..{ let mut p = 0; for r in 1..=m { p += 1; while p < c.ct.len() && (c.ct[p] as usize) < r + 1 { p += 1; } } p }].to_vec(),
         });
     }
     built.sort_by(compare_components);
@@ -196,10 +259,14 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     let mut i = 0;
     while i < built.len() {
         let c = &built[i];
-        let hs = layers::h_string(&c.h);
+        let hs = {
+            let h = layers::h_string(&c.h);
+            let t = taut_string(&c.tvec);
+            if h.is_empty() || t.is_empty() { h + &t } else { format!("{h},{t}") }
+        };
         let mut k = 1;
         if !hs.is_empty() {
-            while i + k < built.len() && built[i + k].h == c.h {
+            while i + k < built.len() && built[i + k].h == c.h && built[i + k].tvec == c.tvec {
                 k += 1;
             }
             parts.push(if k > 1 { format!("{k}*{hs}") } else { hs });
@@ -218,11 +285,42 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     Ok(s)
 }
 
+/// `MakeTautString`: `(H2,5,6)(H,7,8)` from `[ngroups, (len, H, -, endpoints..)..]`.
+fn taut_string(tv: &[u16]) -> String {
+    let mut out = String::new();
+    let mut i = 1;
+    while i < tv.len() {
+        let len = tv[i] as usize;
+        let (h, neg) = (tv[i + 1], tv[i + 2]);
+        out.push('(');
+        if h > 0 {
+            out.push('H');
+            if h > 1 {
+                out.push_str(&h.to_string());
+            }
+        }
+        if neg > 0 {
+            out.push('-');
+            if neg > 1 {
+                out.push_str(&neg.to_string());
+            }
+        }
+        for e in &tv[i + 3..i + 1 + len] {
+            out.push(',');
+            out.push_str(&e.to_string());
+        }
+        out.push(')');
+        i += 1 + len;
+    }
+    out
+}
+
 struct Component {
     formula: String,
     natoms: usize,
     nat: Vec<u8>,
     ct: Vec<u16>,
+    tvec: Vec<u16>,
     h: Vec<i32>,
     h_total: i32,
     charge: i32,
@@ -299,6 +397,15 @@ fn compare_components(a: &Component, b: &Component) -> std::cmp::Ordering {
             };
         }
     }
+    let (la, lb) = (a.tvec.len(), b.tvec.len());
+    let o = lb.cmp(&la);
+    if o != Equal {
+        return o;
+    }
+    let o = b.tvec.cmp(&a.tvec);
+    if o != Equal {
+        return o;
+    }
     if a.charge != 0 && b.charge != 0 {
         return a.charge.cmp(&b.charge);
     }
@@ -339,5 +446,12 @@ mod tests {
     fn single_atom_and_unsupported() {
         assert_eq!(inchi(&mol(&["Ar"], &[])).unwrap(), "InChI=1S/Ar");
         assert_eq!(inchi(&mol(&["C", "C"], &[(1, 2, 9)])), Err(Unsupported::OddBond));
+    }
+
+    #[test]
+    fn mobile_h_groups() {
+        // acetic acid, acetamide: 1,3 shift over a carbon centre
+        assert_eq!(inchi(&mol(&["C", "C", "O", "O"], &[(1, 2, 1), (2, 3, 2), (2, 4, 1)])).unwrap(), "InChI=1S/C2H4O2/c1-2(3)4/h1H3,(H,3,4)");
+        assert_eq!(inchi(&mol(&["C", "C", "O", "N"], &[(1, 2, 1), (2, 3, 2), (2, 4, 1)])).unwrap(), "InChI=1S/C2H5NO/c1-2(3)4/h1H3,(H2,3,4)");
     }
 }
