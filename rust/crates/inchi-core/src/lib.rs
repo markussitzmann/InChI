@@ -3,6 +3,7 @@
 
 pub mod canon;
 pub mod layers;
+pub mod stereo;
 pub mod taut;
 
 use inchi_data::ELEMENTS;
@@ -48,7 +49,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             }
         }
         let v = a.valence as usize;
-        if !ignore_stereo && a.bond_stereo[..v].iter().any(|&s| s != 0) {
+        if !ignore_stereo && (a.z != 0.0 || a.bond_stereo[..v].iter().any(|&s| s != 0 && s != 1 && s != 6 && s != -1 && s != -6)) {
             return Err(Unsupported::Stereo);
         }
         if a.bond_type[..v].iter().any(|&b| b == 9) {
@@ -209,7 +210,104 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         if total_h > 0 {
             *counts.entry("H".into()).or_default() += total_h as u32;
         }
+        let mut stereo: Vec<(u16, i8)> = Vec::new();
+        let mut undefined_centre = false;
+        if !ignore_stereo {
+            for (li, &g) in members.iter().enumerate() {
+                let a = &atoms_in[idx[g]];
+                let v = a.valence as usize;
+                let wedged = (0..v).any(|k| a.bond_stereo[k] > 0);
+                if !wedged {
+                    // an unmarked but stereogenic centre would be reported as `?` by C
+                    if matches!(a.el_number, 15 | 33 | 16 | 34) && a.charge == 0 && c.symm.len() == m && v == 3 && num_h[idx[g]] == 0 {
+                        // phosphines and similar pyramidal centres are also reported as `?` by C
+                        let mut sy: Vec<u16> = (0..v).map(|k| c.symm[local[&newidx[a.neighbor[k] as usize]]]).collect();
+                        sy.sort_unstable();
+                        if sy.windows(2).all(|w| w[0] != w[1]) {
+                            undefined_centre = true;
+                        }
+                    }
+                    if a.el_number == 6 && a.charge == 0 && c.symm.len() == m && (0..v).all(|k| a.bond_type[k] == 1 && keep[a.neighbor[k] as usize]) && (v == 4 || (v == 3 && num_h[idx[g]] == 1)) {
+                        let mut sy: Vec<u16> = (0..v).map(|k| c.symm[local[&newidx[a.neighbor[k] as usize]]]).collect();
+                        sy.sort_unstable();
+                        if sy.windows(2).all(|w| w[0] != w[1]) {
+                            undefined_centre = true;
+                        }
+                    }
+                    continue;
+                }
+                // only wedges starting at this atom define its parity
+
+                let ok = a.el_number == 6
+                    && a.charge == 0
+                    && a.radical == 0
+                    && tgroups.is_empty()
+                    && c.symm.len() == m
+                    && (0..v).all(|k| a.bond_type[k] == 1 && a.bond_stereo[k] >= 0 && keep[a.neighbor[k] as usize])
+                    && (v == 4 || (v == 3 && num_h[idx[g]] == 1));
+                if !ok {
+                    return Err(Unsupported::Stereo);
+                }
+                // neighbours with canonical numbers; symmetric neighbours make the centre non-stereogenic
+                let mut nb: Vec<(u16, usize)> = (0..v).map(|k| {
+                    let l = local[&newidx[a.neighbor[k] as usize]];
+                    (c.canon_rank[l], k)
+                }).collect();
+                let mut syms: Vec<u16> = (0..v).map(|k| c.symm[local[&newidx[a.neighbor[k] as usize]]]).collect();
+                syms.sort_unstable();
+                if syms.windows(2).any(|w| w[0] == w[1]) {
+                    return Err(Unsupported::Stereo);
+                }
+                nb.sort_unstable();
+                let pos = |k: usize| {
+                    let b = &atoms_in[a.neighbor[k] as usize];
+                    let (dx, dy) = (b.x - a.x, b.y - a.y);
+                    let len = (dx * dx + dy * dy).sqrt();
+                    let dz = match a.bond_stereo[k] { 1 => len, 6 => -len, _ => 0.0 };
+                    [dx, dy, dz]
+                };
+                let mut p: Vec<[f64; 3]> = nb.iter().map(|&(_, k)| pos(k)).collect();
+                if v == 3 {
+                    let sum = [p[0][0] + p[1][0] + p[2][0], p[0][1] + p[1][1] + p[2][1], p[0][2] + p[1][2] + p[2][2]];
+                    p.insert(0, [-sum[0], -sum[1], -sum[2]]); // implicit H is the lowest
+                }
+                if v == 4 {
+                    // empirical (InChI Technical Manual table 9): exactly two wedges of one kind that
+                    // are neighbours in angular order give no parity
+                    let mut dirs: Vec<(f64, i8)> = (0..4).map(|k| { let q = pos(k); (q[1].atan2(q[0]), a.bond_stereo[k]) }).collect();
+                    dirs.sort_by(|x, y| x.0.partial_cmp(&y.0).unwrap());
+                    let w: Vec<usize> = (0..4).filter(|&j| dirs[j].1 != 0).collect();
+                    let same = w.iter().all(|&j| dirs[j].1 == dirs[w[0]].1);
+                    let opposite = w.len() == 2 && (w[1] - w[0]) == 2;
+                    let alternating = w.len() == 4 && (0..4).all(|j| dirs[j].1 != dirs[(j + 1) % 4].1);
+                    if !(w.len() == 1 || (w.len() == 3 && same) || (opposite && same) || alternating) {
+                        return Err(Unsupported::Stereo);
+                    }
+                }
+                if v == 3 && (0..3).any(|k| a.bond_stereo[k] == 1) && (0..3).any(|k| a.bond_stereo[k] == 6) {
+                    return Err(Unsupported::Stereo);
+                }
+                if v == 3 && std::env::var_os("NOHALF").is_none() {
+                    let mut ang: Vec<f64> = (0..3).map(|k| { let q = pos(k); q[1].atan2(q[0]) }).collect();
+                    ang.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                    let gaps = [ang[1] - ang[0], ang[2] - ang[1], ang[0] + std::f64::consts::TAU - ang[2]];
+                    if gaps.iter().any(|&g| g > std::f64::consts::PI - 0.01) {
+                        return Err(Unsupported::Stereo);
+                    }
+                }
+                let sg = stereo::volume_sign([p[0], p[1], p[2], p[3]]);
+                if sg == 0 {
+                    return Err(Unsupported::Stereo);
+                }
+                stereo.push((c.canon_rank[li], if sg > 0 { 1 } else { 2 }));
+            }
+            stereo.sort_unstable();
+            if undefined_centre && !stereo.is_empty() {
+                return Err(Unsupported::Stereo);
+            }
+        }
         built.push(Component {
+            stereo,
             formula: layers::hill_formula(&counts),
             natoms: m,
             nat: c.order.iter().take(m).map(|&a| atoms_in[idx[members[a]]].el_number).collect(),
@@ -306,6 +404,27 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         s.push_str("/q");
         s.push_str(&parts.join(";"));
     }
+    // tetrahedral stereo (single stereo component only)
+    let sc: Vec<usize> = (0..built.len()).filter(|&i| !built[i].stereo.is_empty()).collect();
+    if sc.len() > 1 || (sc.len() == 1 && built.len() > 1) {
+        return Err(Unsupported::Stereo);
+    }
+    if let Some(&i) = sc.first() {
+        let st = &built[i].stereo;
+        let inverted = st[0].1 == 2;
+        let txt: Vec<String> = st
+            .iter()
+            .map(|&(n, p)| {
+                let p = if inverted { 3 - p } else { p };
+                format!("{n}{}", if p == 1 { '-' } else { '+' })
+            })
+            .collect();
+        let parts: Vec<String> = (0..built.len()).map(|j| if j == i { txt.join(",") } else { String::new() }).collect();
+        s.push_str("/t");
+        s.push_str(&parts.join(";"));
+        s.push_str(if inverted { "/m1" } else { "/m0" });
+        s.push_str("/s1");
+    }
     Ok(s)
 }
 
@@ -340,6 +459,7 @@ fn taut_string(tv: &[u16]) -> String {
 }
 
 struct Component {
+    stereo: Vec<(u16, i8)>,
     formula: String,
     natoms: usize,
     nat: Vec<u8>,

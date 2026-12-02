@@ -16,7 +16,9 @@ for line in data.splitlines(keepends=True):
     if line.startswith(b'$$$$'):
         recs.append(b''.join(cur)); cur = []
 recs = recs[off:off + maxn]
+import atexit, shutil
 tmp = tempfile.mkdtemp()
+atexit.register(shutil.rmtree, tmp, ignore_errors=True)
 sub = os.path.join(tmp, 'sub.sdf'); open(sub, 'wb').write(b''.join(recs))
 rust = subprocess.run([r_exe, sub] + (['--ignore-stereo'] if os.environ.get('IGNORE_STEREO') else []), capture_output=True, text=True, errors='replace').stdout.splitlines()
 rust = rust[:len(recs)]
@@ -47,7 +49,7 @@ for i, (c, r) in enumerate(zip(cres, rust)):
     else:
         import re
         layers = c.split('/')[2:]
-        extra = {l[0] for l in layers if l[0] not in 'chq'}
+        extra = {l[0] for l in layers if l[0] not in 'chqtms'}
         if extra:
             cat['mismatch-out-of-scope'] += 1
             for e in extra: unsup['C has /' + e if e != 'taut' else 'C has mobile H'] += 1

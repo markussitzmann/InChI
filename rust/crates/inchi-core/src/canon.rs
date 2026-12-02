@@ -26,6 +26,8 @@ pub struct Canon {
     pub order: Vec<usize>,
     /// Linear CT: for each canonical number r: r, then canonical numbers < r of its neighbours (ascending).
     pub ct: Vec<u16>,
+    /// `symm[atom]` = smallest canonical number in the atom's automorphism orbit (empty for tautomeric graphs).
+    pub symm: Vec<u16>,
 }
 
 #[derive(Debug)]
@@ -523,7 +525,7 @@ pub fn canonicalize(adj: &[Vec<usize>], inv: &[Vec<u32>], numh: &[u16]) -> Resul
     } else {
         b2
     };
-    Ok(Canon { canon_rank: b.rank, order: b.order, ct: b.ct })
+    Ok(Canon { canon_rank: b.rank, order: b.order, ct: b.ct, symm })
 }
 
 /// Canonical numbering of a tautomeric structure: `groups[g] = (endpoints, mobile H)`.
@@ -614,5 +616,5 @@ pub fn canonicalize_taut(
     s.run(rank, order2, Vec::new())?;
     let b = s.best.ok_or(TooComplex)?;
     let gord: Vec<usize> = b.order[n..].iter().map(|&v| v - n).collect();
-    Ok((Canon { canon_rank: b.rank, order: b.order, ct: b.ct }, gord))
+    Ok((Canon { canon_rank: b.rank, order: b.order, ct: b.ct, symm: Vec::new() }, gord))
 }
