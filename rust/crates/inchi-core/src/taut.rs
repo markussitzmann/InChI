@@ -217,7 +217,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
         let a = &at[i];
         a.bonds.iter().map(|b| b.1 as i32).sum::<i32>() - a.bonds.len() as i32
     };
-    let pairs: Vec<(usize, usize)> = Vec::new();
+    let mut pairs: Vec<(usize, usize)> = Vec::new();
     for v1 in 0..n {
         let d = group[v1] != 0 || endpoint_info(at, v1).map_or(false, |e| e.donor);
         if !d {
@@ -234,12 +234,17 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             let mut used: Vec<(usize, usize)> = Vec::new();
             let mut seen = vec![false; n];
             seen[v1] = true;
-            if alt_path(at, &capv, v1, v2, v1, true, &mut used, &mut seen) {
-                let maxd: usize = std::env::var("MAXD").ok().and_then(|v| v.parse().ok()).unwrap_or(4);
-                if graph_dist(at, v1, v2) <= maxd {
+            if alt_path(at, &capv, v1, v2, v1, true, &mut used, &mut seen, 64) {
+                // empirical: directly bonded endpoints (azoles) are merged; pairs up to 4 bonds apart that the
+                // 1,3 rule leaves unmerged are refused (special ring handlers not ported)
+                let maxd: usize = 4;
+                let mergd: usize = 1;
+                let d = graph_dist(at, v1, v2);
+                if d <= mergd {
+                    pairs.push((v1, v2));
+                } else if d <= maxd {
                     return Err(NeedsBns(7));
                 }
-                let _ = (v1, v2);
             }
         }
     }
@@ -306,7 +311,11 @@ fn alt_path(
     up: bool,
     used: &mut Vec<(usize, usize)>,
     seen: &mut Vec<bool>,
+    depth: usize,
 ) -> bool {
+    if depth == 0 {
+        return false;
+    }
     for &(w, order) in &at[v].bonds {
         let key = (v.min(w), v.max(w));
         if used.contains(&key) {
@@ -321,7 +330,7 @@ fn alt_path(
             }
             used.push(key);
             seen[w] = true;
-            let r = alt_path(at, capv, start, target, w, false, used, seen);
+            let r = alt_path(at, capv, start, target, w, false, used, seen, depth - 1);
             seen[w] = false;
             used.pop();
             if r {
@@ -339,7 +348,7 @@ fn alt_path(
             }
             used.push(key);
             seen[w] = true;
-            let r = alt_path(at, capv, start, target, w, true, used, seen);
+            let r = alt_path(at, capv, start, target, w, true, used, seen, depth - 1);
             seen[w] = false;
             used.pop();
             if r {
@@ -362,7 +371,7 @@ fn connected(at: &[TAtom], group: &[usize], a: usize, b: usize) -> bool {
         let mut used = Vec::new();
         let mut seen = vec![false; at.len()];
         seen[d] = true;
-        alt_path(at, &capv, d, ac, d, true, &mut used, &mut seen)
+        alt_path(at, &capv, d, ac, d, true, &mut used, &mut seen, 64)
     };
     try_dir(a, b) || try_dir(b, a)
 }
