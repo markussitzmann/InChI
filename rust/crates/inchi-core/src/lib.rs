@@ -324,7 +324,11 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         if total_h > 0 {
             *counts.entry("H".into()).or_default() += total_h as u32;
         }
-        let st_symm: Vec<u16> = if c.symm.len() == m { c.symm.clone() } else { c.bare_symm.clone() };
+        // skeleton orbits refined by the hydrogen count (CH2 and CH3 on the same atom are not equivalent)
+        let st_symm: Vec<u16> = {
+            let base = if c.symm.len() == m { &c.symm } else { &c.bare_symm };
+            if base.len() == m { (0..m).map(|l| base[l].saturating_mul(8).saturating_add(num_h[idx[members[l]]].clamp(0, 7) as u16)).collect() } else { Vec::new() }
+        };
         let mut stereo: Vec<(u16, i8)> = Vec::new();
         let mut orbit_par: Vec<(usize, i8)> = Vec::new();
         let mut borb: Vec<((u16, u16), i8)> = Vec::new();
@@ -348,10 +352,34 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                             undefined_centre = true;
                         }
                     }
-                    if matches!(a.el_number, 6 | 14 | 32 | 50) && a.charge == 0 && st_symm.len() == m && (0..v).all(|k| a.bond_type[k] == 1 && keep[a.neighbor[k] as usize]) && (v == 4 || (v == 3 && num_h[idx[g]] == 1)) {
+                    // quaternary N+ (N-oxides, onium) and tetrahedral S/P/As/Se with four distinct substituents
+                    if st_symm.len() == m
+                        && v == 4
+                        && num_h[idx[g]] == 0
+                        && (0..v).all(|k| keep[a.neighbor[k] as usize])
+                        && ((a.el_number == 7 && a.charge == 1) || (matches!(a.el_number, 15 | 16 | 33 | 34) && a.charge == 0))
+                    {
                         let mut sy: Vec<u16> = (0..v).map(|k| st_symm[local[&newidx[a.neighbor[k] as usize]]]).collect();
                         sy.sort_unstable();
                         if sy.windows(2).all(|w| w[0] != w[1]) {
+                            undefined_centre = true;
+                        }
+                    }
+                    let n_expl = (0..v).filter(|&k| !keep[a.neighbor[k] as usize]).count();
+                    if matches!(a.el_number, 6 | 14 | 32 | 50)
+                        && a.charge == 0
+                        && st_symm.len() == m
+                        && n_expl <= 1
+                        && (0..v).all(|k| a.bond_type[k] == 1 && (keep[a.neighbor[k] as usize] || atoms_in[a.neighbor[k] as usize].el_number == 1))
+                        && ((v == 4 && (num_h[idx[g]] == n_expl as i32)) || (v == 3 && num_h[idx[g]] == 1))
+                    {
+                        let nbl: Vec<usize> = (0..v).filter(|&k| keep[a.neighbor[k] as usize]).map(|k| local[&newidx[a.neighbor[k] as usize]]).collect();
+                        let mut sy: Vec<u16> = nbl.iter().map(|&l| st_symm[l]).collect();
+                        sy.sort_unstable();
+                        // ring centres with two equivalent ring neighbours (1,4-disubstituted cyclohexane etc.)
+                        // are pseudo-asymmetric: C reports them as `?` when other stereo is defined
+                        let ring_pair = nbl.iter().enumerate().any(|(x, &u)| nbl.iter().skip(x + 1).any(|&w| st_symm[u] == st_symm[w] && ring_through(&cadj, li, u, w)));
+                        if sy.windows(2).all(|w| w[0] != w[1]) || polycyclic_at(&cadj, li) || ring_pair {
                             undefined_centre = true;
                         }
                     }
@@ -363,17 +391,29 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     && a.charge == 0
                     && a.radical == 0
                     && st_symm.len() == m
-                    && (0..v).all(|k| a.bond_type[k] == 1 && a.bond_stereo[k] >= 0 && keep[a.neighbor[k] as usize])
-                    && (v == 4 || (v == 3 && num_h[idx[g]] == 1));
+                    && (0..v).all(|k| a.bond_type[k] == 1 && a.bond_stereo[k] >= 0 && (keep[a.neighbor[k] as usize] || atoms_in[a.neighbor[k] as usize].el_number == 1))
+                    && (0..v).filter(|&k| !keep[a.neighbor[k] as usize]).count() <= 1
+                    && ((v == 4 && (num_h[idx[g]] == 0 || ((0..v).any(|k| !keep[a.neighbor[k] as usize]) && num_h[idx[g]] == 1))) || (v == 3 && num_h[idx[g]] == 1));
                 if !ok {
                     { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {} z={} chg={} tg={} symm={} v={} h={}", line!(), a.el_number, a.charge, !tgroups.is_empty(), c.symm.len() == m, v, num_h[idx[g]]); } return Err(Unsupported::Stereo) };
                 }
+                if v == 4 && (0..v).all(|k| keep[a.neighbor[k] as usize]) && polycyclic_at(&cadj, li) {
+                    { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO polyquat {}", line!()); } return Err(Unsupported::Stereo) };
+                }
                 // neighbours with canonical numbers; symmetric neighbours make the centre non-stereogenic
-                let mut nb: Vec<(u16, usize)> = (0..v).map(|k| {
+                // an explicit H whose bond carries no wedge is treated like an implicit H (its drawn position is ignored)
+                let h_k = (0..v).find(|&k| !keep[a.neighbor[k] as usize]);
+                let implicit_mode = h_k.is_some() && false; // measured: ignoring the explicit H's position changes nothing
+                let ks: Vec<usize> = (0..v).filter(|&k| !implicit_mode || keep[a.neighbor[k] as usize]).collect();
+                let vv = ks.len();
+                let mut nb: Vec<(u16, usize)> = ks.iter().map(|&k| {
+                    if !keep[a.neighbor[k] as usize] {
+                        return (0, k); // explicit H: lowest rank
+                    }
                     let l = local[&newidx[a.neighbor[k] as usize]];
                     (c.canon_rank[l], k)
                 }).collect();
-                let mut syms: Vec<u16> = (0..v).map(|k| st_symm[local[&newidx[a.neighbor[k] as usize]]]).collect();
+                let mut syms: Vec<u16> = ks.iter().cloned().filter(|&k| keep[a.neighbor[k] as usize]).map(|k| st_symm[local[&newidx[a.neighbor[k] as usize]]]).collect();
                 syms.sort_unstable();
                 if syms.windows(2).any(|w| w[0] == w[1]) {
                     { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
@@ -386,15 +426,30 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     let dz = match a.bond_stereo[k] { 1 => len, 6 => -len, _ => 0.0 };
                     [dx, dy, dz]
                 };
+                {
+                    // two neighbours in (nearly) the same direction (e.g. an explicit H drawn on top of a bond)
+                    let ang: Vec<f64> = ks.iter().map(|&k| { let q = pos(k); q[1].atan2(q[0]) }).collect();
+                    for x in 0..vv {
+                        for y in x + 1..vv {
+                            let mut d = (ang[x] - ang[y]).abs();
+                            if d > std::f64::consts::PI {
+                                d = 2.0 * std::f64::consts::PI - d;
+                            }
+                            if d < 0.02 {
+                                { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO overlap {}", line!()); } return Err(Unsupported::Stereo) };
+                            }
+                        }
+                    }
+                }
                 let mut p: Vec<[f64; 3]> = nb.iter().map(|&(_, k)| pos(k)).collect();
-                if v == 3 {
+                if vv == 3 {
                     let sum = [p[0][0] + p[1][0] + p[2][0], p[0][1] + p[1][1] + p[2][1], p[0][2] + p[1][2] + p[2][2]];
                     p.insert(0, [-sum[0], -sum[1], -sum[2]]); // implicit H is the lowest
                 }
-                if v == 4 {
+                if vv == 4 {
                     // empirical (InChI Technical Manual table 9): exactly two wedges of one kind that
                     // are neighbours in angular order give no parity
-                    let mut dirs: Vec<(f64, i8)> = (0..4).map(|k| { let q = pos(k); (q[1].atan2(q[0]), a.bond_stereo[k]) }).collect();
+                    let mut dirs: Vec<(f64, i8)> = ks.iter().map(|&k| { let q = pos(k); (q[1].atan2(q[0]), a.bond_stereo[k]) }).collect();
                     dirs.sort_by(|x, y| x.0.partial_cmp(&y.0).unwrap());
                     let w: Vec<usize> = (0..4).filter(|&j| dirs[j].1 != 0).collect();
                     let same = w.iter().all(|&j| dirs[j].1 == dirs[w[0]].1);
@@ -404,11 +459,11 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                 }
-                if v == 3 && (0..3).any(|k| a.bond_stereo[k] == 1) && (0..3).any(|k| a.bond_stereo[k] == 6) {
+                if vv == 3 && ks.iter().any(|&k| a.bond_stereo[k] == 1) && ks.iter().any(|&k| a.bond_stereo[k] == 6) {
                     { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                 }
-                if v == 3 && std::env::var_os("NOHALF").is_none() {
-                    let mut ang: Vec<f64> = (0..3).map(|k| { let q = pos(k); q[1].atan2(q[0]) }).collect();
+                if vv == 3 && std::env::var_os("NOHALF").is_none() {
+                    let mut ang: Vec<f64> = ks.iter().map(|&k| { let q = pos(k); q[1].atan2(q[0]) }).collect();
                     ang.sort_by(|a, b| a.partial_cmp(b).unwrap());
                     let gaps = [ang[1] - ang[0], ang[2] - ang[1], ang[0] + std::f64::consts::TAU - ang[2]];
                     if gaps.iter().any(|&g| g > std::f64::consts::PI - 0.01) {
@@ -425,6 +480,17 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 }
             }
             stereo.sort_unstable();
+            // an orbit holding both parities: C picks the numbering inside the orbit by minimising the
+            // whole stereo layer (including under inversion); not reproduced
+            if orbit_par.len() == stereo.len() {
+                for &(o, _) in &orbit_par {
+                    let c1 = orbit_par.iter().filter(|x| x.0 == o && x.1 == 1).count();
+                    let c2 = orbit_par.iter().filter(|x| x.0 == o && x.1 == 2).count();
+                    if c1 > 0 && c2 > 0 {
+                        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO mixed-orbit {}", line!()); } return Err(Unsupported::Stereo) };
+                    }
+                }
+            }
             // possible meso compound: every orbit of stereocentres carries both parities equally
             if orbit_par.len() == stereo.len() && stereo.len() >= 2 {
                 let mut orbs: Vec<usize> = orbit_par.iter().map(|x| x.0).collect();
@@ -921,4 +987,24 @@ fn polycyclic_at(adj: &[Vec<usize>], v: usize) -> bool {
     }
     let verts = comp.iter().filter(|&&x| x).count();
     edges + 1 >= verts + 2
+}
+
+/// True if `u` and `w` (both neighbours of `c`) are connected by a path avoiding `c` (so `c`, `u`, `w` share a ring).
+fn ring_through(adj: &[Vec<usize>], c: usize, u: usize, w: usize) -> bool {
+    let mut seen = vec![false; adj.len()];
+    seen[c] = true;
+    seen[u] = true;
+    let mut st = vec![u];
+    while let Some(x) = st.pop() {
+        for &y in &adj[x] {
+            if y == w {
+                return true;
+            }
+            if !seen[y] {
+                seen[y] = true;
+                st.push(y);
+            }
+        }
+    }
+    false
 }

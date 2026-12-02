@@ -254,6 +254,16 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 if skipped_s {
                     continue;
                 }
+                let inner_capable = d == 3 && (0..n).any(|x| {
+                    x != v1 && x != v2 && graph_dist(at, v1, x) + graph_dist(at, x, v2) == 3 && (group[x] != 0 || endpoint_info(at, x).map_or(false, |e| e.donor || e.neutral_bonds_valence > at[x].bonds.len() as i32))
+                });
+                let exo_end = |x: usize| at[x].bonds.iter().all(|&(w, _)| !is_ring_bond(at, x, w));
+                let lactam_end = |x: usize| {
+                    !exo_end(x) && at[x].bonds.iter().any(|&(c, _)| at[c].bonds.iter().any(|&(e, o)| e != x && o == 2 && matches!(at[e].z, 7 | 8 | 16) && at[e].bonds.len() == 1))
+                };
+                if d == 3 && !inner_capable && (exo_end(v1) || exo_end(v2)) && !lactam_end(v1) && !lactam_end(v2) && !tropolone_like(at, v1, v2) {
+                    continue; // the 1,4 ring handlers need both endpoints exocyclic on adjacent ring atoms
+                }
                 if d >= 3 && !ring_path_exists(at, v1, v2, d) {
                     continue; // acyclic 1,4/1,5 shifts (vinylogous amides etc.) are not tautomerism in C
                 }
@@ -261,7 +271,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 if d <= mergd || sp2_mid || pyridinol {
                     pairs.push((v1, v2));
                 } else if d <= maxd {
-                    if std::env::var("TAUT_DEBUG").is_ok() { eprintln!("GUARD d={} z={}{}", d, at[v1].z, at[v2].z); }
+                    if std::env::var("TAUT_DEBUG").is_ok() { eprintln!("GUARD d={} z={}{} v1={} v2={}", d, at[v1].z, at[v2].z, v1, v2); }
                     return Err(NeedsBns(7));
                 }
             }
@@ -627,4 +637,11 @@ fn ring_path_exists(at: &[TAtom], a: usize, b: usize, d: usize) -> bool {
         false
     }
     go(at, a, b, d, 0, d, &mut vec![a])
+}
+
+/// endpoints `a`, `b` both outside any ring, attached to adjacent ring atoms (bond between them in a ring).
+fn tropolone_like(at: &[TAtom], a: usize, b: usize) -> bool {
+    at[a].bonds.iter().all(|&(w, _)| !is_ring_bond(at, a, w))
+        && at[b].bonds.iter().all(|&(w, _)| !is_ring_bond(at, b, w))
+        && at[a].bonds.iter().any(|&(i1, _)| at[b].bonds.iter().any(|&(i2, _)| i1 != i2 && at[i1].bonds.iter().any(|&(w, _)| w == i2) && is_ring_bond(at, i1, i2)))
 }
