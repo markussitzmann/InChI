@@ -1,0 +1,10 @@
+[package]
+name = "inchi-key"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "InChIKey generation (SHA-256 + base-26), port of ikey_dll.c / ikey_base26.c / sha2.c"
+
+[[bin]]
+name = "inchikey"
+path = "src/main.rs"
