@@ -112,13 +112,19 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             if !(bt == 2 || ti) || !is_centerpoint(at[z].z) {
                 continue;
             }
+            if at[z].z == 16 && (at[z].num_h > 0 || at[z].bonds.iter().map(|b| b.1 as i32).sum::<i32>() % 2 == 1) {
+                return Err(NeedsBns(12)); // S-H hypervalent sulfur: not understood
+            }
             // empirical: S(IV) (e.g. sulfinamide) is not a centerpoint, S(VI) is
             if at[z].z == 16 && at[z].bonds.iter().map(|b| b.1 as i32).sum::<i32>() - (at[z].bonds.len() as i32) < 2 {
+                if at[z].bonds.iter().any(|&(e, o)| at[e].z == 7 && o == 2) {
+                    return Err(NeedsBns(11)); // S(IV)=N ring systems: C groups across the S
+                }
                 continue;
             }
             // S centerpoints: only primary N-H donors are mobile in C; others are not understood yet
-            if at[z].z == 16 && at[z].bonds.iter().any(|&(e, _)| at[e].z == 7 && at[e].bonds.len() > 1) {
-                return Err(NeedsBns(4));
+            if at[z].z == 16 && at[i].z == 7 && at[i].bonds.len() > 1 {
+                continue; // N-substituted sulfonamide N is no endpoint in C
             }
             // N(=O)=O is normalised to the charge-separated form first
             if at[z].z == 7 && at[z].bonds.iter().map(|b| b.1 as i32).sum::<i32>() > 3 {
@@ -142,6 +148,9 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                     continue;
                 }
                 let Some(eif) = endpoint_info(at, e) else { continue };
+                if at[z].z == 16 && at[e].z == 7 && at[e].bonds.len() > 1 {
+                    continue; // N-substituted sulfonamide N is no endpoint in C
+                }
                 let nmobile = eif.mobile;
                 let (mut possibly, d, a);
                 if non_taut {
@@ -242,6 +251,12 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 let d = graph_dist(at, v1, v2);
                 let sp2_mid = d == 2
                     && at[v1].bonds.iter().any(|&(m, _)| m != v2 && at[m].bonds.iter().any(|&(w, _)| w == v2) && at[m].z == 6 && at[m].bonds.iter().any(|&(_, o)| o > 1));
+                let skipped_s = d == 2
+                    && ((at[v1].z == 7 && at[v1].bonds.len() > 1) || (at[v2].z == 7 && at[v2].bonds.len() > 1))
+                    && at[v1].bonds.iter().any(|&(m, _)| m != v2 && at[m].z == 16 && at[m].bonds.iter().any(|&(w, _)| w == v2));
+                if skipped_s {
+                    continue;
+                }
                 let pyridinol = d == 4 && (pyridinol_pair(at, v1, v2) || pyridinol_pair(at, v2, v1));
                 if d <= mergd || sp2_mid || pyridinol {
                     pairs.push((v1, v2));
