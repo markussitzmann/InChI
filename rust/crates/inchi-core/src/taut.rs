@@ -242,9 +242,11 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 let d = graph_dist(at, v1, v2);
                 let sp2_mid = d == 2
                     && at[v1].bonds.iter().any(|&(m, _)| m != v2 && at[m].bonds.iter().any(|&(w, _)| w == v2) && at[m].z == 6 && at[m].bonds.iter().any(|&(_, o)| o > 1));
-                if d <= mergd || sp2_mid {
+                let pyridinol = d == 4 && (pyridinol_pair(at, v1, v2) || pyridinol_pair(at, v2, v1));
+                if d <= mergd || sp2_mid || pyridinol {
                     pairs.push((v1, v2));
                 } else if d <= maxd {
+                    if std::env::var("TAUT_DEBUG").is_ok() { eprintln!("GUARD d={} z={}{}", d, at[v1].z, at[v2].z); }
                     return Err(NeedsBns(7));
                 }
             }
@@ -500,4 +502,31 @@ fn graph_dist(at: &[TAtom], a: usize, b: usize) -> usize {
         }
     }
     dist[b]
+}
+
+/// 4-pyridinol/4-pyridone ring rule (`Check6MembTautRing`): ring atom `n` (valence 2), exocyclic
+/// hetero atom `o` on the para ring carbon, all bonds on both ring paths alternating.
+fn pyridinol_pair(at: &[TAtom], n: usize, o: usize) -> bool {
+    if at[n].bonds.len() != 2 || at[o].bonds.len() != 1 {
+        return false;
+    }
+    let (p, x) = at[o].bonds[0];
+    if at[p].bonds.len() != 3 || (x != 1 && x != 2) {
+        return false;
+    }
+    let ord = |a: usize, b: usize| at[a].bonds.iter().find(|&&(w, _)| w == b).map(|&(_, k)| k);
+    let rn: Vec<usize> = at[p].bonds.iter().map(|&(w, _)| w).filter(|&w| w != o).collect();
+    let nn: Vec<usize> = at[n].bonds.iter().map(|&(w, _)| w).collect();
+    let mut used = Vec::new();
+    for &a in &rn {
+        let Some(&c) = at[a].bonds.iter().map(|(w, _)| w).find(|&&w| w != p && nn.contains(&w) && !used.contains(&w)) else {
+            return false;
+        };
+        used.push(c);
+        let seq = [x, ord(p, a).unwrap_or(0), ord(a, c).unwrap_or(0), ord(c, n).unwrap_or(0)];
+        if seq.iter().any(|&k| k != 1 && k != 2) || (0..3).any(|i| seq[i] == seq[i + 1]) {
+            return false;
+        }
+    }
+    if x == 1 { at[o].num_h >= 1 } else { at[n].num_h >= 1 }
 }
