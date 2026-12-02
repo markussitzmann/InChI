@@ -62,7 +62,56 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             }
         }
     }
-    let ncharge_neg = atoms_in.iter().enumerate().any(|(i, b)| b.charge < 0 && !nitro[i]);
+    // proton-transfer normalisation of simple charges: anions (O-, S-, N-, halide-) take an H,
+    // cations N+(H) lose one; the net charge becomes the /p layer
+    let mut owned: Vec<InpAtom> = atoms_in.to_vec();
+    let mut p_total = 0i32;
+    {
+        let charged: Vec<usize> = (0..atoms_in.len()).filter(|&i| atoms_in[i].charge != 0 && !nitro[i]).collect();
+        let is_onium = |a: &InpAtom| a.charge == 1 && matches!(a.el_number, 7 | 15) && a.num_h == 0 && a.chem_bonds_valence == 4 && !(0..a.valence as usize).any(|k| atoms_in[a.neighbor[k] as usize].el_number == 1);
+        let near_opposite = |i: usize| {
+            let a = &atoms_in[i];
+            (0..a.valence as usize).any(|k| {
+                let b = &atoms_in[a.neighbor[k] as usize];
+                b.charge != 0 && b.charge.signum() != a.charge.signum() && !nitro[a.neighbor[k] as usize]
+            })
+        };
+        let n_onium = charged.iter().filter(|&&i| is_onium(&atoms_in[i])).count();
+        if n_onium > 0 && n_onium != charged.len() {
+            return Err(Unsupported::Charge);
+        }
+        if n_onium == 0 && charged.len() > 1 {
+            return Err(Unsupported::Charge); // several/mixed charges: C's behaviour not reproduced yet
+        }
+        if n_onium == 0 {
+            for &i in &charged {
+                let a = &atoms_in[i];
+                let explicit_h = (0..a.valence as usize).any(|k| atoms_in[a.neighbor[k] as usize].el_number == 1);
+                let ok = if a.charge == -1 {
+                    // acid-type anions only: O-/S- on an atom that also carries =O/=S; halides
+                    (matches!(a.el_number, 8 | 16) && a.valence == 1 && {
+                        let c = &atoms_in[a.neighbor[0] as usize];
+                        (0..c.valence as usize).any(|k| c.bond_type[k] == 2 && matches!(atoms_in[c.neighbor[k] as usize].el_number, 8 | 16))
+                    }) || (matches!(a.el_number, 9 | 17 | 35 | 53) && a.valence == 0)
+                } else {
+                    a.charge == 1 && a.el_number == 7 && a.num_h >= 1 && !explicit_h
+                };
+                if !ok || near_opposite(i) || a.radical != 0 {
+                    return Err(Unsupported::Charge);
+                }
+                let o = &mut owned[i];
+                if a.charge == -1 {
+                    o.num_h += 1;
+                } else {
+                    o.num_h -= 1;
+                }
+                o.charge = 0;
+                p_total += a.charge as i32;
+            }
+        }
+    }
+    let atoms_in: &[InpAtom] = &owned;
+    let ncharge_neg = false;
     for (ai, a) in atoms_in.iter().enumerate() {
         if a.iso_atw_diff != 0 || a.num_iso_h.iter().any(|&x| x != 0) {
             return Err(Unsupported::Isotopes);
@@ -538,6 +587,8 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             s.push_str(&parts.join(";"));
         }
     }
+    // proton layer
+    let p_layer = p_total;
     // charge layer
     if built.iter().any(|c| c.charge != 0) {
         let mut parts: Vec<String> = Vec::new();
@@ -556,6 +607,9 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         }
         s.push_str("/q");
         s.push_str(&parts.join(";"));
+    }
+    if p_layer != 0 {
+        s.push_str(&format!("/p{p_layer:+}"));
     }
     // tetrahedral stereo (single stereo component only)
     let sc: Vec<usize> = (0..built.len()).filter(|&i| !built[i].stereo.is_empty() || !built[i].bstereo.is_empty()).collect();
