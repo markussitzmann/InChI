@@ -23,21 +23,24 @@ pub enum Unsupported {
 
 /// Generate `InChI=1S/...` for the supported subset.
 pub fn inchi_simple(atoms_in: &[InpAtom]) -> Result<String, Unsupported> {
+    inchi_with(atoms_in, false)
+}
+
+/// Like [`inchi_simple`]; with `ignore_stereo` wedge bonds are accepted and produce no stereo layers
+/// (the result is then only correct for structures without real stereochemistry; used for measuring).
+pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, Unsupported> {
     if atoms_in.is_empty() {
         return Err(Unsupported::Empty);
     }
     for a in atoms_in {
-        if a.radical != 0 {
-            return Err(Unsupported::Radical);
-        }
         if a.iso_atw_diff != 0 || a.num_iso_h.iter().any(|&x| x != 0) {
             return Err(Unsupported::Isotopes);
         }
         let v = a.valence as usize;
-        if a.bond_stereo[..v].iter().any(|&s| s != 0) {
+        if !ignore_stereo && a.bond_stereo[..v].iter().any(|&s| s != 0) {
             return Err(Unsupported::Stereo);
         }
-        if a.bond_type[..v].iter().any(|&b| b == 4 || b == 9) {
+        if a.bond_type[..v].iter().any(|&b| b == 9) {
             return Err(Unsupported::OddBond);
         }
         if ELEMENTS.get(a.el_number as usize + 1).map_or(false, |e| e.el_type != 0) {

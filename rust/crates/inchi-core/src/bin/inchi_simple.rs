@@ -1,9 +1,11 @@
 //! Prints one line per SDF record: `InChI=...` or `UNSUPPORTED <reason>` / `ERROR <code>`.
-use inchi_core::inchi_simple;
+use inchi_core::inchi_with;
 use inchi_mol::{read_inp_atoms, AtomOptions, Options, SdfReader};
 
 fn main() {
-    let path = std::env::args().nth(1).expect("usage: inchi-simple file.sdf");
+    let args: Vec<String> = std::env::args().collect();
+    let path = args.get(1).expect("usage: inchi-simple file.sdf [--ignore-stereo]");
+    let ignore = args.iter().any(|a| a == "--ignore-stereo");
     let data = std::fs::read(path).expect("read input");
     let mut rdr = SdfReader::new(&data);
     loop {
@@ -15,7 +17,7 @@ fn main() {
                 if r.err != 0 || r.num_atoms <= 0 {
                     println!("ERROR {}", r.err);
                 } else {
-                    match inchi_simple(&r.atoms[..r.num_atoms as usize]) {
+                    match inchi_with(&r.atoms[..r.num_atoms as usize], ignore) {
                         Ok(s) => println!("{s}"),
                         Err(e) => println!("UNSUPPORTED {e:?}"),
                     }

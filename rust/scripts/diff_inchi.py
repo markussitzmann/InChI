@@ -18,7 +18,7 @@ for line in data.splitlines(keepends=True):
 recs = recs[off:off + maxn]
 tmp = tempfile.mkdtemp()
 sub = os.path.join(tmp, 'sub.sdf'); open(sub, 'wb').write(b''.join(recs))
-rust = subprocess.run([r_exe, sub], capture_output=True, text=True, errors='replace').stdout.splitlines()
+rust = subprocess.run([r_exe, sub] + (['--ignore-stereo'] if os.environ.get('IGNORE_STEREO') else []), capture_output=True, text=True, errors='replace').stdout.splitlines()
 rust = rust[:len(recs)]
 
 def run_c(i):
