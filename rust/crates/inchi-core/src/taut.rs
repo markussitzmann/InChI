@@ -130,9 +130,6 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             if at[z].z == 7 && at[z].bonds.iter().map(|b| b.1 as i32).sum::<i32>() > 3 {
                 return Err(NeedsBns(5));
             }
-            if at[z].z == 15 {
-                return Err(NeedsBns(8)); // phosphorus centres: group merging not understood
-            }
             let mut n_poss_mobile = 0;
             let mut n_donor = 0;
             let mut n_acceptor = 0;
@@ -148,7 +145,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                     continue;
                 }
                 let Some(eif) = endpoint_info(at, e) else { continue };
-                if at[z].z == 16 && at[e].z == 7 && at[e].bonds.len() > 1 {
+                if matches!(at[z].z, 15 | 16) && at[e].z == 7 && at[e].bonds.len() > 1 {
                     continue; // N-substituted sulfonamide N is no endpoint in C
                 }
                 let nmobile = eif.mobile;
