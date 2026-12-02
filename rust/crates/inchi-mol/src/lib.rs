@@ -1,11 +1,13 @@
 //! Molfile (V2000) and SDF reading. Port of `ReadMolfile` and friends
 //! (`mol_fmt1.c`, `mol_fmt2.c`, `mol_fmt4.c`), keeping the C error codes.
 
+mod atoms;
 mod field;
 mod lines;
 mod v2000;
 mod v3000;
 
+pub use atoms::{read_inp_atoms, AtomOptions, InpAtom, InpAtoms};
 pub use v3000::V3000;
 pub use v2000::{read_record, to_bytes, Atom, Bond, Header, Molecule, Options, Record, SdfReader};
 

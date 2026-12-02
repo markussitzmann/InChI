@@ -11,3 +11,7 @@ inchi-data = { path = "../inchi-data" }
 [[bin]]
 name = "dump_mol"
 path = "src/bin/dump_mol.rs"
+
+[[bin]]
+name = "dump_atoms"
+path = "src/bin/dump_atoms.rs"

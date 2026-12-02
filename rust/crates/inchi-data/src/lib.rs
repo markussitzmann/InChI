@@ -20,6 +20,8 @@ pub struct Element {
     /// Pauling electronegativity x 10.
     pub electroneg10: i32,
     pub skip_adding_h: bool,
+    /// `cValence[charge + 2][0..5]`, zero-terminated list of standard valences for charge -2..=2.
+    pub c_valence: [[i8; 5]; 5],
 }
 
 /// `el_number_in_internal_ref_table`: index into [`ELEMENTS`] (which includes D and T).

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Generate crates/inchi-data/src/elements.rs from INCHI_BASE/src/eldata.c (ElData table).
-Valence columns are not exported yet (add when the normalization phase needs them)."""
+"""
 import re, sys, os
 here = os.path.dirname(os.path.abspath(__file__))
 src = os.path.join(here, "../../INCHI-1-SRC/INCHI_BASE/src/eldata.c")
@@ -11,7 +11,7 @@ for line in open(src):
     if s.startswith("#ifdef INCHI_ZFRAG"): skip = True; continue
     if s.startswith("#endif"): skip = False; continue
     if skip: continue
-    m = re.match(r'\{\s*"([^"]*)",\s*(\d+),\s*(\d+),\s*([\d.]+),\s*(\w+)\s*,\s*(\d+),\s*(\d+),', s)
+    m = re.match(r'\{\s*"([^"]*)",\s*(\d+),\s*(\d+),\s*([\d.]+),\s*(\w+)\s*,\s*(\d+),\s*(\d+),\s*\{(.*)\}\s*\}', s)
     if m: rows.append(m.groups())
 assert rows[-1][0] == "" and len(rows) > 100
 rows = rows[:-1]
@@ -21,7 +21,15 @@ with open(out, "w") as f:
     f.write("use crate::{Element, METAL, METAL2};\n\n")
     f.write("/// Same order as the C `ElData` table: H, D, T, He, Li, ... (index 1 and 2 are D and T).\n")
     f.write("pub static ELEMENTS: [Element; %d] = [\n" % len(rows))
-    for sym, avg, norm, exact, t, en, noh in rows:
-        f.write(f'    Element {{ symbol: "{sym}", avg_mass: {avg}, norm_mass: {norm}, exact_mass: {exact}, el_type: {typ[t]}, electroneg10: {en}, skip_adding_h: {"true" if noh=="1" else "false"} }},\n')
+    def valtab(v):
+        cols = re.findall(r'\{([^{}]*)\}', v)
+        assert len(cols) == 5, v
+        out = []
+        for c in cols:
+            nums = [int(x) for x in c.replace(' ','').split(',') if x]
+            nums += [0]*(5-len(nums)); out.append(nums)
+        return "[" + ", ".join("[" + ", ".join(map(str,r)) + "]" for r in out) + "]"
+    for sym, avg, norm, exact, t, en, noh, vals in rows:
+        f.write(f'    Element {{ symbol: "{sym}", avg_mass: {avg}, norm_mass: {norm}, exact_mass: {exact}, el_type: {typ[t]}, electroneg10: {en}, skip_adding_h: {"true" if noh=="1" else "false"}, c_valence: {valtab(vals)} }},\n')
     f.write("];\n")
 print(len(rows), "elements")
