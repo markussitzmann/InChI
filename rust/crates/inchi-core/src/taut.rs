@@ -235,7 +235,8 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             let mut seen = vec![false; n];
             seen[v1] = true;
             if alt_path(at, &capv, v1, v2, v1, true, &mut used, &mut seen) {
-                if true {
+                let maxd: usize = std::env::var("MAXD").ok().and_then(|v| v.parse().ok()).unwrap_or(4);
+                if graph_dist(at, v1, v2) <= maxd {
                     return Err(NeedsBns(7));
                 }
                 let _ = (v1, v2);
@@ -473,4 +474,19 @@ fn find_accessible(at: &[TAtom], group: &[usize], eps: &[usize]) -> Vec<(usize, 
         .filter(|&i| equ[i] != 0 && (0..ne).filter(|&k| equ[k] == equ[i]).count() > 1)
         .map(|i| (i, equ[i]))
         .collect()
+}
+
+fn graph_dist(at: &[TAtom], a: usize, b: usize) -> usize {
+    let mut dist = vec![usize::MAX; at.len()];
+    dist[a] = 0;
+    let mut q = std::collections::VecDeque::from([a]);
+    while let Some(u) = q.pop_front() {
+        for &(w, _) in &at[u].bonds {
+            if dist[w] == usize::MAX {
+                dist[w] = dist[u] + 1;
+                q.push_back(w);
+            }
+        }
+    }
+    dist[b]
 }

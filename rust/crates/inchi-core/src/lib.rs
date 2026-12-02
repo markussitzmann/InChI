@@ -35,16 +35,44 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     if atoms_in.is_empty() {
         return Err(Unsupported::Empty);
     }
-    for a in atoms_in {
+    // nitro groups (charge-separated or pentavalent) are neutral in the result and never mobile-H sites
+    let mut nitro = vec![false; atoms_in.len()];
+    for (i, a) in atoms_in.iter().enumerate() {
+        let v = a.valence as usize;
+        if a.el_number != 7 || a.num_h != 0 || v != 3 || a.radical != 0 {
+            continue;
+        }
+        let os: Vec<usize> = (0..v)
+            .filter(|&k| {
+                let o = &atoms_in[a.neighbor[k] as usize];
+                o.el_number == 8 && o.valence == 1 && o.num_h == 0
+            })
+            .collect();
+        if os.len() != 2 || (0..v).any(|k| !os.contains(&k) && atoms_in[a.neighbor[k] as usize].el_number == 8) {
+            continue;
+        }
+        let ob = |k: usize| (a.bond_type[k], atoms_in[a.neighbor[k] as usize].charge);
+        let (b0, b1) = (ob(os[0]), ob(os[1]));
+        let charged = a.charge == 1 && ((b0 == (2, 0) && b1 == (1, -1)) || (b1 == (2, 0) && b0 == (1, -1)));
+        let penta = a.charge == 0 && b0 == (2, 0) && b1 == (2, 0);
+        if charged || penta {
+            nitro[i] = true;
+            for &k in &os {
+                nitro[a.neighbor[k] as usize] = true;
+            }
+        }
+    }
+    let ncharge_neg = atoms_in.iter().enumerate().any(|(i, b)| b.charge < 0 && !nitro[i]);
+    for (ai, a) in atoms_in.iter().enumerate() {
         if a.iso_atw_diff != 0 || a.num_iso_h.iter().any(|&x| x != 0) {
             return Err(Unsupported::Isotopes);
         }
         // charges need the normalization stage (neutralisation, /q /p layers)
         // only a saturated onium centre without any negative charge around keeps its charge
         // unchanged (`/q` layer); everything else is neutralised/moved by normalization
-        if a.charge != 0 {
+        if a.charge != 0 && !nitro[ai] {
             let onium = a.charge == 1 && matches!(a.el_number, 7 | 15) && a.num_h == 0 && a.chem_bonds_valence == 4;
-            if !onium || atoms_in.iter().any(|b| b.charge < 0) {
+            if !onium || ncharge_neg {
                 return Err(Unsupported::Charge);
             }
         }
@@ -160,9 +188,9 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             .map(|&g| {
                 let a = &atoms_in[idx[g]];
                 taut::TAtom {
-                    z: a.el_number,
+                    z: if nitro[idx[g]] { 0 } else { a.el_number },
                     num_h: num_h[idx[g]],
-                    charge: a.charge,
+                    charge: if nitro[idx[g]] { 0 } else { a.charge },
                     radical: a.radical,
                     bonds: (0..a.valence as usize)
                         .filter(|&k| keep[a.neighbor[k] as usize])
