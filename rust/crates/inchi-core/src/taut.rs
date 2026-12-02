@@ -285,6 +285,9 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             }
         }
     }
+    if group.iter().any(|&g| g != 0) && has_donor_acceptor_ring(at) {
+        return Err(NeedsBns(10)); // ring with NH and =N- plus an exocyclic donor: ring-wide alternation not modelled
+    }
     if !at.iter().any(|a| a.z == 6) && group.iter().any(|&g| g != 0) {
         return Err(NeedsBns(9)); // carbon-free ring systems: merging order not understood
     }
@@ -529,4 +532,41 @@ fn pyridinol_pair(at: &[TAtom], n: usize, o: usize) -> bool {
         }
     }
     if x == 1 { at[o].num_h >= 1 } else { at[n].num_h >= 1 }
+}
+
+/// A 6-membered ring holding a ring NH (valence 2, one H) and a ring =N- together with a ring
+/// carbon that carries an exocyclic NH/OH/NH2 (pyrazinone-like): C extends the mobile-H group
+/// over the whole ring through alternating bonds.
+fn has_donor_acceptor_ring(at: &[TAtom]) -> bool {
+    fn dfs(at: &[TAtom], start: usize, v: usize, path: &mut Vec<usize>, out: &mut bool) {
+        if *out {
+            return;
+        }
+        if path.len() == 6 {
+            if at[v].bonds.iter().any(|&(w, _)| w == start) {
+                let nh = path.iter().any(|&x| at[x].z == 7 && at[x].num_h == 1 && at[x].bonds.len() == 2);
+                let an = path.iter().any(|&x| at[x].z == 7 && at[x].num_h == 0 && at[x].bonds.len() == 2 && at[x].bonds.iter().any(|b| b.1 == 2));
+                let exo = path.iter().any(|&x| at[x].z == 6 && at[x].bonds.iter().any(|&(w, _)| !path.contains(&w) && matches!(at[w].z, 7 | 8) && at[w].num_h >= 1));
+                if nh && an && exo {
+                    *out = true;
+                }
+            }
+            return;
+        }
+        for &(w, _) in &at[v].bonds {
+            if w > start && !path.contains(&w) {
+                path.push(w);
+                dfs(at, start, w, path, out);
+                path.pop();
+            }
+        }
+    }
+    let mut out = false;
+    for st in 0..at.len() {
+        dfs(at, st, st, &mut vec![st], &mut out);
+        if out {
+            return true;
+        }
+    }
+    false
 }

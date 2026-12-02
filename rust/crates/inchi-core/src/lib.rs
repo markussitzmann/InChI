@@ -295,6 +295,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         if total_h > 0 {
             *counts.entry("H".into()).or_default() += total_h as u32;
         }
+        let st_symm: Vec<u16> = if c.symm.len() == m { c.symm.clone() } else { c.bare_symm.clone() };
         let mut stereo: Vec<(u16, i8)> = Vec::new();
         let mut orbit_par: Vec<(usize, i8)> = Vec::new();
         let mut undefined_centre = false;
@@ -311,14 +312,14 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     // an unmarked but stereogenic centre would be reported as `?` by C
                     if matches!(a.el_number, 15 | 33 | 16 | 34) && a.charge == 0 && c.symm.len() == m && v == 3 && num_h[idx[g]] == 0 {
                         // phosphines and similar pyramidal centres are also reported as `?` by C
-                        let mut sy: Vec<u16> = (0..v).map(|k| c.symm[local[&newidx[a.neighbor[k] as usize]]]).collect();
+                        let mut sy: Vec<u16> = (0..v).map(|k| st_symm[local[&newidx[a.neighbor[k] as usize]]]).collect();
                         sy.sort_unstable();
                         if sy.windows(2).all(|w| w[0] != w[1]) {
                             undefined_centre = true;
                         }
                     }
-                    if a.el_number == 6 && a.charge == 0 && c.symm.len() == m && (0..v).all(|k| a.bond_type[k] == 1 && keep[a.neighbor[k] as usize]) && (v == 4 || (v == 3 && num_h[idx[g]] == 1)) {
-                        let mut sy: Vec<u16> = (0..v).map(|k| c.symm[local[&newidx[a.neighbor[k] as usize]]]).collect();
+                    if matches!(a.el_number, 6 | 14 | 32 | 50) && a.charge == 0 && st_symm.len() == m && (0..v).all(|k| a.bond_type[k] == 1 && keep[a.neighbor[k] as usize]) && (v == 4 || (v == 3 && num_h[idx[g]] == 1)) {
+                        let mut sy: Vec<u16> = (0..v).map(|k| st_symm[local[&newidx[a.neighbor[k] as usize]]]).collect();
                         sy.sort_unstable();
                         if sy.windows(2).all(|w| w[0] != w[1]) {
                             undefined_centre = true;
@@ -331,19 +332,18 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 let ok = a.el_number == 6
                     && a.charge == 0
                     && a.radical == 0
-                    && tgroups.is_empty()
-                    && c.symm.len() == m
+                    && st_symm.len() == m
                     && (0..v).all(|k| a.bond_type[k] == 1 && a.bond_stereo[k] >= 0 && keep[a.neighbor[k] as usize])
                     && (v == 4 || (v == 3 && num_h[idx[g]] == 1));
                 if !ok {
-                    { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
+                    { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {} z={} chg={} tg={} symm={} v={} h={}", line!(), a.el_number, a.charge, !tgroups.is_empty(), c.symm.len() == m, v, num_h[idx[g]]); } return Err(Unsupported::Stereo) };
                 }
                 // neighbours with canonical numbers; symmetric neighbours make the centre non-stereogenic
                 let mut nb: Vec<(u16, usize)> = (0..v).map(|k| {
                     let l = local[&newidx[a.neighbor[k] as usize]];
                     (c.canon_rank[l], k)
                 }).collect();
-                let mut syms: Vec<u16> = (0..v).map(|k| c.symm[local[&newidx[a.neighbor[k] as usize]]]).collect();
+                let mut syms: Vec<u16> = (0..v).map(|k| st_symm[local[&newidx[a.neighbor[k] as usize]]]).collect();
                 syms.sort_unstable();
                 if syms.windows(2).any(|w| w[0] == w[1]) {
                     { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
@@ -390,8 +390,8 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                 }
                 stereo.push((c.canon_rank[li], if sg > 0 { 1 } else { 2 }));
-                if c.symm.len() == m {
-                    orbit_par.push((c.symm[li] as usize, if sg > 0 { 1 } else { 2 }));
+                if st_symm.len() == m {
+                    orbit_par.push((st_symm[li] as usize, if sg > 0 { 1 } else { 2 }));
                 }
             }
             stereo.sort_unstable();
