@@ -39,8 +39,13 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             return Err(Unsupported::Isotopes);
         }
         // charges need the normalization stage (neutralisation, /q /p layers)
+        // only a saturated onium centre without any negative charge around keeps its charge
+        // unchanged (`/q` layer); everything else is neutralised/moved by normalization
         if a.charge != 0 {
-            return Err(Unsupported::Charge);
+            let onium = a.charge == 1 && matches!(a.el_number, 7 | 15) && a.num_h == 0 && a.chem_bonds_valence == 4;
+            if !onium || atoms_in.iter().any(|b| b.charge < 0) {
+                return Err(Unsupported::Charge);
+            }
         }
         let v = a.valence as usize;
         if !ignore_stereo && a.bond_stereo[..v].iter().any(|&s| s != 0) {
@@ -281,6 +286,25 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             s.push_str("/h");
             s.push_str(&parts.join(";"));
         }
+    }
+    // charge layer
+    if built.iter().any(|c| c.charge != 0) {
+        let mut parts: Vec<String> = Vec::new();
+        let mut i = 0;
+        while i < built.len() {
+            let c = &built[i];
+            let mut k = 1;
+            if c.charge != 0 {
+                while i + k < built.len() && built[i + k].charge == c.charge {
+                    k += 1;
+                }
+            }
+            let t = if c.charge == 0 { String::new() } else { format!("{:+}", c.charge) };
+            parts.push(if k > 1 { format!("{k}*{t}") } else { t });
+            i += k;
+        }
+        s.push_str("/q");
+        s.push_str(&parts.join(";"));
     }
     Ok(s)
 }
