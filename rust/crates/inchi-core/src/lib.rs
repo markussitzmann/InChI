@@ -278,7 +278,18 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     (e, tgroups[g].num_h, g)
                 })
                 .collect();
-            keyed.sort_by(|a, b| a.0.len().cmp(&b.0.len()).then(a.0.cmp(&b.0)).then(a.1.cmp(&b.1)));
+            keyed.sort_by(|a, b| a.0.len().cmp(&b.0.len()).then_with(|| a.0.cmp(&b.0)).then(a.1.cmp(&b.1)));
+            // equivalent groups whose endpoint ranges interleave: C's order is not reproduced
+            for w in keyed.windows(2) {
+                let cls = |g: usize| {
+                    let mut v: Vec<u16> = tgroups[g].endpoints.iter().map(|&x| c.bare_symm[x]).collect();
+                    v.sort_unstable();
+                    v
+                };
+                if w[0].0.len() == w[1].0.len() && w[0].1 == w[1].1 && cls(w[0].2) == cls(w[1].2) && w[0].0.first() < w[1].0.first() && w[1].0.last() < w[0].0.last() {
+                    return Err(Unsupported::Tautomer);
+                }
+            }
             for (eps, _, g) in keyed {
                 tv.push(2 + eps.len() as u16);
                 tv.push(tgroups[g].num_h as u16);

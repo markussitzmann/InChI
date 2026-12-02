@@ -254,6 +254,9 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 if skipped_s {
                     continue;
                 }
+                if d >= 3 && !ring_path_exists(at, v1, v2, d) {
+                    continue; // acyclic 1,4/1,5 shifts (vinylogous amides etc.) are not tautomerism in C
+                }
                 let pyridinol = d == 4 && (pyridinol_pair(at, v1, v2) || pyridinol_pair(at, v2, v1));
                 if d <= mergd || sp2_mid || pyridinol {
                     pairs.push((v1, v2));
@@ -581,4 +584,47 @@ fn has_donor_acceptor_ring(at: &[TAtom]) -> bool {
         }
     }
     false
+}
+
+fn is_ring_bond(at: &[TAtom], a: usize, b: usize) -> bool {
+    let mut seen = vec![false; at.len()];
+    seen[a] = true;
+    let mut st = vec![a];
+    while let Some(u) = st.pop() {
+        for &(w, _) in &at[u].bonds {
+            if (u == a && w == b) || (u == b && w == a) || seen[w] {
+                continue;
+            }
+            seen[w] = true;
+            st.push(w);
+        }
+    }
+    seen[b]
+}
+
+/// A path of `d` bonds from `a` to `b` whose inner bonds all lie in rings (first or last bond may
+/// be an exocyclic substituent bond).
+fn ring_path_exists(at: &[TAtom], a: usize, b: usize, d: usize) -> bool {
+    fn go(at: &[TAtom], v: usize, b: usize, left: usize, depth: usize, d: usize, path: &mut Vec<usize>) -> bool {
+        if left == 0 {
+            return v == b;
+        }
+        for &(w, _) in &at[v].bonds {
+            if path.contains(&w) {
+                continue;
+            }
+            let exo_ok = depth == 0 || left == 1;
+            if !exo_ok && !is_ring_bond(at, v, w) {
+                continue;
+            }
+            path.push(w);
+            let ok = go(at, w, b, left - 1, depth + 1, d, path);
+            path.pop();
+            if ok {
+                return true;
+            }
+        }
+        false
+    }
+    go(at, a, b, d, 0, d, &mut vec![a])
 }
