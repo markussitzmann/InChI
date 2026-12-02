@@ -481,8 +481,8 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) }; // C=N, N=N ...: lone-pair rules not implemented
                     }
                     let lc = |o: usize| local[&newidx[o]];
-                    let distinct = |sv: &Vec<usize>| sv.len() == 1 || c.symm[lc(sv[0])] != c.symm[lc(sv[1])];
-                    if c.symm.len() != m {
+                    let distinct = |sv: &Vec<usize>| sv.len() == 1 || st_symm[lc(sv[0])] != st_symm[lc(sv[1])];
+                    if st_symm.len() != m || (c.symm.len() != m && !(distinct(&sa) && distinct(&sb))) {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                     if !(distinct(&sa) && distinct(&sb)) {
@@ -504,7 +504,8 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                     // nitrogen ends (oximes, imines, azo) need lone-pair rules: not handled
-                    if a.el_number != 6 || b.el_number != 6 {
+                    let n_ok = |x: &InpAtom| x.el_number == 6 || (x.el_number == 7 && x.charge == 0 && x.num_h == 0 && x.valence == 2);
+                    if !n_ok(a) || !n_ok(b) || (a.el_number == 7 && b.el_number == 7) {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                     let top = |sv: &Vec<usize>| *sv.iter().max_by_key(|&&o| c.canon_rank[lc(o)]).unwrap();
