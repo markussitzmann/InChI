@@ -128,7 +128,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         if n_onium > 0 && n_onium != charged.len() && !betaine {
             return Err(Unsupported::Charge);
         }
-        if n_onium == 0 && charged.len() > 1 {
+        if n_onium == 0 && charged.len() > 1 && !charged.iter().all(|&i| { let a = &atoms_in[i]; a.charge == -1 || (0..a.valence as usize).all(|k| atoms_in[a.neighbor[k] as usize].el_number == 6) }) {
             return Err(Unsupported::Charge); // several/mixed charges: C's behaviour not reproduced yet
         }
         if n_onium == 0 {
@@ -768,7 +768,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 }
             }
             if (undefined_centre || undef_uncertain) && !(stereo.is_empty() && bstereo.is_empty()) {
-                if !bstereo.is_empty() || undef_uncertain || undef_ranks.len() > 4 {
+                if !bstereo.is_empty() || undef_uncertain || undef_ranks.len() > 4 || stereo.len() > 20 {
                     { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                 }
                 // unresolved centres are listed with parity `?`
