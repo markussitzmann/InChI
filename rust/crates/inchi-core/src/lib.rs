@@ -327,7 +327,31 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         // skeleton orbits refined by the hydrogen count (CH2 and CH3 on the same atom are not equivalent)
         let st_symm: Vec<u16> = {
             let base = if c.symm.len() == m { &c.symm } else { &c.bare_symm };
-            if base.len() == m { (0..m).map(|l| base[l].saturating_mul(8).saturating_add(if is_ep[l] { 0 } else { num_h[idx[members[l]]].clamp(0, 7) as u16 })).collect() } else { Vec::new() }
+            if base.len() == m {
+                let mut col: Vec<u32> = (0..m).map(|l| base[l] as u32 * 8 + if is_ep[l] { 0 } else { num_h[idx[members[l]]].clamp(0, 7) as u32 }).collect();
+                // colour refinement so that hydrogen differences propagate to neighbouring atoms
+                for _ in 0..m {
+                    let sig: Vec<(u32, Vec<u32>)> = (0..m)
+                        .map(|l| {
+                            let mut nb: Vec<u32> = cadj[l].iter().map(|&w| col[w]).collect();
+                            nb.sort_unstable();
+                            (col[l], nb)
+                        })
+                        .collect();
+                    let mut keys = sig.clone();
+                    keys.sort();
+                    keys.dedup();
+                    let ncol: Vec<u32> = sig.iter().map(|k| keys.binary_search(k).unwrap() as u32).collect();
+                    let same = keys.len() == { let mut o = col.clone(); o.sort_unstable(); o.dedup(); o.len() };
+                    col = ncol;
+                    if same {
+                        break;
+                    }
+                }
+                col.iter().map(|&x| x as u16).collect()
+            } else {
+                Vec::new()
+            }
         };
         let mut stereo: Vec<(u16, i8)> = Vec::new();
         let mut orbit_par: Vec<(usize, i8)> = Vec::new();
@@ -338,6 +362,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         let mut ring_pair_ranks: Vec<u16> = Vec::new();
         let mut ring_pair_locals: Vec<(u16, usize)> = Vec::new();
         let mut bstereo: Vec<(u16, u16, i8)> = Vec::new();
+        let mut meso = false;
         let mut sym_ends = 0;
         let coincident = (0..atoms_in.len()).any(|i| (i + 1..atoms_in.len()).any(|j| (atoms_in[i].x - atoms_in[j].x).abs() < 1e-3 && (atoms_in[i].y - atoms_in[j].y).abs() < 1e-3));
         let has_radical = members.iter().any(|&g| atoms_in[idx[g]].radical != 0);
@@ -523,6 +548,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     orbit_par.push((st_symm[li] as usize, if sg > 0 { 1 } else { 2 }));
                 }
             }
+            let rank_orbit: Vec<(u16, usize)> = if orbit_par.len() == stereo.len() { stereo.iter().zip(orbit_par.iter()).map(|(s, o)| (s.0, o.0)).collect() } else { Vec::new() };
             stereo.sort_unstable();
             // an orbit holding both parities: C picks the numbering inside the orbit by minimising the
             // whole stereo layer (including under inversion); not reproduced
@@ -530,7 +556,20 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 for &(o, _) in &orbit_par {
                     let c1 = orbit_par.iter().filter(|x| x.0 == o && x.1 == 1).count();
                     let c2 = orbit_par.iter().filter(|x| x.0 == o && x.1 == 2).count();
-                    if c1 > 0 && c2 > 0 {
+                    if c1 > 0 && c2 > 0 && orbit_par.iter().all(|x| orbit_par.iter().filter(|y| y.0 == x.0 && y.1 == 1).count() == orbit_par.iter().filter(|y| y.0 == x.0 && y.1 == 2).count()) {
+                        let mut ranks: Vec<u16> = rank_orbit.iter().filter(|x| x.1 == o).map(|x| x.0).collect();
+                        ranks.sort_unstable();
+                        let mut pars: Vec<u8> = ranks.iter().map(|r| stereo.iter().find(|x| x.0 == *r).map_or(1, |x| x.1 as u8)).collect();
+                        pars.sort_unstable();
+                        if std::env::var("MIXD").map_or(false, |v| v == "2") {
+                            pars.reverse();
+                        }
+                        for (r, p) in ranks.iter().zip(pars.iter()) {
+                            if let Some(e) = stereo.iter_mut().find(|x| x.0 == *r) {
+                                e.1 = *p as _;
+                            }
+                        }
+                    } else if c1 > 0 && c2 > 0 {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO mixed-orbit {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                 }
@@ -541,8 +580,10 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 orbs.sort_unstable();
                 orbs.dedup();
                 let balanced = orbs.iter().all(|&o| orbit_par.iter().filter(|x| x.0 == o && x.1 == 1).count() == orbit_par.iter().filter(|x| x.0 == o && x.1 == 2).count());
-                if balanced {
+                if balanced && (!ring_pair_ranks.is_empty() || stereo.len() != 2) {
                     { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO meso {}", line!()); } return Err(Unsupported::Stereo) };
+                } else if balanced {
+                    meso = true;
                 }
             }
             // cis/trans double bonds between sp2 carbons
@@ -708,6 +749,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         }
         built.push(Component {
             bstereo,
+            meso,
             stereo,
             formula: layers::hill_formula(&counts),
             natoms: m,
@@ -825,6 +867,10 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         if st.is_empty() {
             return Ok(s);
         }
+        let meso_out = built[i].meso;
+        if meso_out && (!built[i].bstereo.is_empty() || st.iter().any(|x| x.1 == 3)) {
+            return Err(Unsupported::Stereo);
+        }
         let inverted = st.iter().find(|x| x.1 != 3).map_or(false, |x| x.1 == 2);
         let txt: Vec<String> = st
             .iter()
@@ -836,8 +882,10 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         let parts: Vec<String> = (0..built.len()).map(|j| if j == i { txt.join(",") } else { String::new() }).collect();
         s.push_str("/t");
         s.push_str(&parts.join(";"));
-        s.push_str(if inverted { "/m1" } else { "/m0" });
-        s.push_str("/s1");
+        if !meso_out {
+            s.push_str(if inverted { "/m1" } else { "/m0" });
+            s.push_str("/s1");
+        }
     }
     Ok(s)
 }
@@ -874,6 +922,7 @@ fn taut_string(tv: &[u16]) -> String {
 
 struct Component {
     bstereo: Vec<(u16, u16, i8)>,
+    meso: bool,
     stereo: Vec<(u16, i8)>,
     formula: String,
     natoms: usize,
