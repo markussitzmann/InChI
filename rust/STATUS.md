@@ -18,3 +18,19 @@ Not yet covered in Phase 1: the xtra1/xtra2 hash-extension hex outputs and the `
 
 
 Oracle build: `scripts/build_c_oracle.sh build-test <out>` links `c-oracle/dump_mol.c` against the objects of an existing inchi-1 CMake build. Not yet ported in phase 2: polymer Sgroups (`treat_polymers != 0`), the `treat_NPZz`/MolecularInorganics star-atom paths of V3000, atom-number range checks (done later in `mol2atom.c`). The C oracle covers `ReadMolfile` only; the conversion to the internal atom array (`mol2atom.c`) is the next sub-step.
+
+## Tautomer/BNS port plan (started 2026-12-03)
+
+Findings from reading `ichitaut.c` / `ichiqueu.c`:
+- Ring handlers (`nGet15TautIn6MembAltRing`, `nGet14TautIn7/5MembAltRing`, `nGet12TautIn5MembAltRing`,
+  `nGet15TautInAltPath`) live inside `MarkTautomerGroups` after the 1,3 pass and run **only if the 1,3 pass
+  made no change** (`if (!tot_changes)`), via a DFS limited to centerpoints (`bIsCenterPointStrict`).
+- `Check6MembTautRing` = 4-pyridinol rule: ring N (valence 2) and the opposite ring atom (valence 3) with an
+  exocyclic OH/=O/NH2/=NH; all ring bonds alternating (`are_alt_bonds`) plus `bExistsAnyAltPath` (BNS) unless both
+  already share an endpoint group.
+- The PT_22/16/06/39/13/18 rules in `mode.h` are enabled in the C build and not yet ported.
+- Current guard 7 (`taut.rs`) is an empirical stand-in; most refused d=3/4 N-N / N-O cases are fused heterocycles
+  (purine-like, melamine-like, triazolopyrimidines) where C merges groups via these ring handlers.
+Plan: (1) gate ring handlers on "1,3 pass made no change"; (2) port Check6/5/7 faithfully, replace
+`pyridinol_pair`/`azole_exo`; (3) replace `alt_path` with a proper alternating-path (BNS-lite) search; each step
+validated by `diff_inchi.py` with 0 mismatches before commit.
