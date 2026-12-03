@@ -38,3 +38,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
 - Key obstacle for a faithful `Check6MembTautRing`: C tests `are_alt_bonds` on bond types after BNS alternation marking
   (BOND_ALTERN/TAUTOM per ring system), not on the input Kekule orders. A faithful port needs that alt-bond marking
   of ring systems first (aromatic resonance via BNS), which is the real next building block.
+- Experiment (not committed): skipping the d==4 refusal (treat unmerged) gave 0 mismatches on pubchem (+25/1500) but 4-15 per
+  2000 on mcule; treating a fully alternating 6-ring as BOND_ALTERN in `pyridinol_pair` fixed NH2-pyridines (4-aminopyridine).
+  Remaining wrong cases: fused ring systems (pyrrolo/pyrazolo-pyrimidines, purine-like), N-oxide/S(IV) rings, 4-ring lactam
+  with exocyclic NH, 6-aminouracil dimers. Those need the real ring-system alt-bond marking, not more guards.
