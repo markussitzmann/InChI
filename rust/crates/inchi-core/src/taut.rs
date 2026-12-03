@@ -264,6 +264,10 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 if d == 3 && !inner_capable && (exo_end(v1) || exo_end(v2)) && !lactam_end(v1) && !lactam_end(v2) && !tropolone_like(at, v1, v2) {
                     continue; // the 1,4 ring handlers need both endpoints exocyclic on adjacent ring atoms
                 }
+                if d == 4 && exo_end(v1) && exo_end(v2) && at[v1].bonds.len() + at[v2].bonds.len() == 2 && at[v1].z + at[v2].z == 15
+                    && !(0..n).any(|x| x != v1 && x != v2 && graph_dist(at, v1, x) + graph_dist(at, x, v2) == 4 && at[x].z != 6) {
+                    continue; // 6-aminouracil-like enaminones: both ends exocyclic, 1,3 on the ring
+                }
                 if d >= 3 && !ring_path_exists(at, v1, v2, d) {
                     continue; // acyclic 1,4/1,5 shifts (vinylogous amides etc.) are not tautomerism in C
                 }
