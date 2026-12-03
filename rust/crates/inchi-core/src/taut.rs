@@ -150,6 +150,9 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 if matches!(at[z].z, 15 | 16) && at[e].z == 7 && at[e].bonds.len() > 1 {
                     continue; // N-substituted sulfonamide N is no endpoint in C
                 }
+                if at[z].z == 6 && at[e].z == 7 && at[z].bonds.len() == 3 && at[z].bonds.iter().filter(|&&(w, _)| at[w].z == 8 && at[w].bonds.len() == 1).count() == 2 {
+                    continue; // carbamic acid: the N-H does not join the acid group (observed in C)
+                }
                 let nmobile = eif.mobile;
                 let (mut possibly, d, a);
                 if non_taut {
@@ -250,6 +253,12 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 let mergd: usize = 1;
                 let d = graph_dist(at, v1, v2);
                 if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("ALT {} {} d={} g={} {}", v1, v2, d, group[v1], group[v2]); }
+                let carbamic = d == 2 && (at[v1].z == 7 || at[v2].z == 7) && at[v1].bonds.iter().any(|&(m, _)| {
+                    at[m].z == 6 && at[m].bonds.iter().any(|&(w, _)| w == v2) && at[m].bonds.len() == 3 && at[m].bonds.iter().filter(|&&(w, _)| at[w].z == 8 && at[w].bonds.len() == 1).count() == 2
+                });
+                if carbamic {
+                    continue;
+                }
                 let sp2_mid = d == 2
                     && at[v1].bonds.iter().any(|&(m, _)| m != v2 && at[m].bonds.iter().any(|&(w, _)| w == v2) && at[m].z == 6 && at[m].bonds.iter().any(|&(_, o)| o > 1));
                 let skipped_s = d == 2
