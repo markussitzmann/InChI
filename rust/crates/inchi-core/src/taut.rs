@@ -226,6 +226,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
         a.bonds.iter().map(|b| b.1 as i32).sum::<i32>() - a.bonds.len() as i32
     };
     let mut pairs: Vec<(usize, usize)> = Vec::new();
+    let mut skipped4: Vec<(usize, usize)> = Vec::new();
     for v1 in 0..n {
         let d = group[v1] != 0 || endpoint_info(at, v1).map_or(false, |e| e.donor);
         if !d {
@@ -285,11 +286,20 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                     if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("PAIR d={} {} {} pyr={} azo={} sp2={}", d, v1, v2, pyridinol, azole_exo, sp2_mid); }
                     pairs.push((v1, v2));
                 } else if d <= maxd {
+                    if d == 4 && group[v1] == 0 && group[v2] == 0 && !(0..n).any(|x| graph_dist(at, v1, x) + graph_dist(at, x, v2) <= 4 && (at[x].bonds.iter().filter(|&&(w, _)| is_ring_bond(at, x, w)).count() >= 3 || at[x].charge != 0 || at[x].z == 0)) {
+                        if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("SKIP4 {} {}", v1, v2); }
+                        skipped4.push((v1, v2));
+                        continue;
+                    }
                     if std::env::var("TAUT_DEBUG").is_ok() { eprintln!("GUARD d={} z={}{} v1={} v2={}", d, at[v1].z, at[v2].z, v1, v2); }
                     return Err(NeedsBns(7));
                 }
             }
         }
+    }
+    // a skipped (unmerged) distance-4 pair is only safe if neither end takes part in any other merge
+    if skipped4.iter().any(|&(a, b)| group[a] != 0 || group[b] != 0 || pairs.iter().any(|p| [p.0, p.1].iter().any(|&x| x == a || x == b))) {
+        return Err(NeedsBns(7));
     }
     if !pairs.is_empty() {
         // union-find over atoms: merge the classes of every connected pair
@@ -647,9 +657,10 @@ fn pyridinol_pair(at: &[TAtom], n: usize, o: usize) -> bool {
     if at[n].bonds.len() != 2 || (at[o].bonds.len() != 1 && !(at[o].z == 7 && at[o].bonds.len() == 2 && at[o].num_h == 1 && at[o].bonds.iter().all(|&(w, _)| !is_ring_bond(at, o, w)))) {
         return false;
     }
-    let Some(&(p, x)) = at[o].bonds.iter().find(|&&(w, _)| at[w].bonds.len() == 3 && at[w].bonds.iter().any(|&(u, _)| u != o && is_ring_bond(at, w, u))) else {
-        return false;
-    };
+    at[o].bonds.iter().filter(|&&(w, _)| at[w].bonds.len() == 3 && at[w].bonds.iter().any(|&(u, _)| u != o && is_ring_bond(at, w, u))).any(|&(p, x)| pyridinol_core(at, n, o, p, x))
+}
+
+fn pyridinol_core(at: &[TAtom], n: usize, o: usize, p: usize, x: u8) -> bool {
     if at[p].bonds.len() != 3 || (x != 1 && x != 2) {
         return false;
     }
