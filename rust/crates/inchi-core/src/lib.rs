@@ -341,7 +341,23 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 }
             })
             .collect();
-        let tgroups = taut::find_groups(&tat).map_err(|e| { if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("NEEDSBNS {}", e.0); } Unsupported::Tautomer })?;
+        let mut tgroups = taut::find_groups(&tat).map_err(|e| { if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("NEEDSBNS {}", e.0); } Unsupported::Tautomer })?;
+        let mut deprot = false;
+        if !betaine && p_total == 0 && tgroups.len() == 1 && tgroups[0].num_h == 1 && tgroups[0].endpoints.iter().any(|&e| matches!(tat[e].z, 8 | 16)) {
+            // a quaternary ammonium without counter-anion: C takes the proton from the mobile-H group (/p+1)
+            let charged_all: Vec<usize> = (0..atoms_in.len()).filter(|&i| atoms_in[i].charge != 0 && !nitro[i]).collect();
+            if charged_all.len() == 1 && members.iter().any(|&g| idx[g] == charged_all[0]) {
+                let a = &atoms_in[charged_all[0]];
+                if a.el_number == 7 && a.charge == 1 && a.valence == 4 && (0..4).all(|k| a.bond_type[k] == 1 && atoms_in[a.neighbor[k] as usize].el_number == 6) {
+                    for &e in &tgroups[0].endpoints {
+                        num_h[idx[members[e]]] = 0;
+                    }
+                    tgroups.clear();
+                    deprot = true;
+                    p_total += 1;
+                }
+            }
+        }
         let mut is_ep = vec![false; m];
         if betaine && !tgroups.is_empty() {
             return Err(Unsupported::Charge); // anion joins mobile-H groups ((H-,..)): not reproduced
@@ -838,7 +854,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             h: c.order.iter().take(m).map(|&a| if is_ep[a] { 0 } else { num_h[idx[members[a]]] }).collect(),
             tvec,
             h_total: total_h,
-            charge: members.iter().map(|&g| atoms_in[idx[g]].charge as i32).sum(),
+            charge: members.iter().map(|&g| atoms_in[idx[g]].charge as i32).sum::<i32>() - deprot as i32,
             ct: c.ct[..{ let mut p = 0; for r in 1..=m { p += 1; while p < c.ct.len() && (c.ct[p] as usize) < r + 1 { p += 1; } } p }].to_vec(),
         });
     }
