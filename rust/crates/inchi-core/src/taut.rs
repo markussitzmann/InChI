@@ -272,7 +272,14 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                     continue; // acyclic 1,4/1,5 shifts (vinylogous amides etc.) are not tautomerism in C
                 }
                 let pyridinol = d == 4 && (pyridinol_pair(at, v1, v2) || pyridinol_pair(at, v2, v1));
-                if d <= mergd || sp2_mid || pyridinol {
+                let azole_exo_f = |v1: usize, v2: usize| d == 3 && at[v1].z == 7 && at[v2].z == 7 && exo_end(v1) && at[v1].bonds.iter().any(|&(x, _)| {
+                    at[x].z == 6 && at[x].bonds.iter().filter(|&&(w, _)| is_ring_bond(at, x, w)).count() == 2 && at[x].bonds.iter().any(|&(y, _)| {
+                        y != v1 && at[y].z == 7 && (group[y] != 0 || at[y].num_h >= 1) && at[y].bonds.iter().any(|&(w, _)| w == v2) && at[v2].bonds.len() == 2
+                            && is_ring_bond(at, y, v2) && at[y].bonds.iter().filter(|&&(w, _)| is_ring_bond(at, y, w)).count() == 2
+                    })
+                });
+                let azole_exo = azole_exo_f(v1, v2) || azole_exo_f(v2, v1);
+                if d <= mergd || sp2_mid || pyridinol || azole_exo {
                     pairs.push((v1, v2));
                 } else if d <= maxd {
                     if std::env::var("TAUT_DEBUG").is_ok() { eprintln!("GUARD d={} z={}{} v1={} v2={}", d, at[v1].z, at[v2].z, v1, v2); }
