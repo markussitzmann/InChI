@@ -50,3 +50,6 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   per 2000; C merges only endpoints joined by specific alternating paths (e.g. enamine NH2 and sp3-ring NH stay separate).
 - Remaining tautomer refusals per 20000 mcule: reason 7 (~800: fused azoles, N-rich rings), 3 (~290 charged), 10 (~160 donor/acceptor rings),
   9 (35 carbon-free rings), 5 (26 hypervalent N). All need the real FindAccessibleEndPoints/BNS alternating-path machinery.
+- Known mismatch: mcule_20000 record 18181 (carbamate pair on a quinone-imine drawn ring): constitution is symmetric, C picks the
+  numbering that keeps the N=C stereo bond on N13, Rust picks the mirror numbering — tie-breaking between equivalent numberings
+  by the stereo layers is not reproduced.

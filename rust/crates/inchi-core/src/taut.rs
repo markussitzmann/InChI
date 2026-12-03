@@ -306,7 +306,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                     if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("PAIR d={} {} {} pyr={} azo={} sp2={}", d, v1, v2, pyridinol, azole_exo, sp2_mid); }
                     pairs.push((v1, v2));
                 } else if d <= maxd {
-                    if d == 4 && group[v1] == 0 && group[v2] == 0 && !(0..n).any(|x| graph_dist(at, v1, x) + graph_dist(at, x, v2) <= 4 && (at[x].charge != 0 || at[x].z == 0)) {
+                    if d == 4 && ((group[v1] == 0 && group[v2] == 0) || (((group[v1] == 0 && at[v1].num_h == 0) || (group[v2] == 0 && at[v2].num_h == 0)) && (0..n).all(|x| group[x] == 0 || group[x] == group[v1] || group[x] == group[v2] || graph_dist(at, v1, x).min(graph_dist(at, v2, x)) > 5))) && !(0..n).any(|x| graph_dist(at, v1, x) + graph_dist(at, x, v2) <= 4 && (at[x].charge != 0 || at[x].z == 0)) {
                         if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("SKIP4 {} {}", v1, v2); }
                         skipped4.push((v1, v2));
                         continue;
@@ -318,7 +318,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
         }
     }
     // a skipped (unmerged) distance-4 pair is only safe if neither end takes part in any other merge
-    if skipped4.iter().any(|&(a, b)| group[a] != 0 || group[b] != 0 || pairs.iter().any(|p| [p.0, p.1].iter().any(|&x| x == a || x == b))) {
+    if skipped4.iter().any(|&(a, b)| pairs.iter().any(|p| [p.0, p.1].iter().any(|&x| x == a || x == b))) {
         if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("DEFER4"); }
         return Err(NeedsBns(7));
     }
