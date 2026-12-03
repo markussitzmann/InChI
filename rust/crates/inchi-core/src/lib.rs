@@ -660,7 +660,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     let ep_near = |x: usize| {
                         let is_ep = |g: usize| tgroups.iter().any(|t| t.endpoints.contains(&g));
                         let lx = newidx[x];
-                        is_ep(local[&lx]) || cadj[local[&lx]].iter().any(|&w| is_ep(w)) || cadj[local[&lx]].iter().any(|&w| cadj[w].iter().any(|&y| is_ep(y)))
+                        is_ep(local[&lx]) // only a mobile-H endpoint on the bond atom itself disturbs the parity
                     };
                     if !tgroups.is_empty() && (ep_near(ia) || ep_near(ib)) {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
