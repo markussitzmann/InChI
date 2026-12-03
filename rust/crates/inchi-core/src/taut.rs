@@ -539,10 +539,12 @@ fn graph_dist(at: &[TAtom], a: usize, b: usize) -> usize {
 /// 4-pyridinol/4-pyridone ring rule (`Check6MembTautRing`): ring atom `n` (valence 2), exocyclic
 /// hetero atom `o` on the para ring carbon, all bonds on both ring paths alternating.
 fn pyridinol_pair(at: &[TAtom], n: usize, o: usize) -> bool {
-    if at[n].bonds.len() != 2 || at[o].bonds.len() != 1 {
+    if at[n].bonds.len() != 2 || (at[o].bonds.len() != 1 && !(at[o].z == 7 && at[o].bonds.len() == 2 && at[o].num_h == 1 && at[o].bonds.iter().all(|&(w, _)| !is_ring_bond(at, o, w)))) {
         return false;
     }
-    let (p, x) = at[o].bonds[0];
+    let Some(&(p, x)) = at[o].bonds.iter().find(|&&(w, _)| at[w].bonds.len() == 3 && at[w].bonds.iter().any(|&(u, _)| u != o && is_ring_bond(at, w, u))) else {
+        return false;
+    };
     if at[p].bonds.len() != 3 || (x != 1 && x != 2) {
         return false;
     }
@@ -550,15 +552,26 @@ fn pyridinol_pair(at: &[TAtom], n: usize, o: usize) -> bool {
     let rn: Vec<usize> = at[p].bonds.iter().map(|&(w, _)| w).filter(|&w| w != o).collect();
     let nn: Vec<usize> = at[n].bonds.iter().map(|&(w, _)| w).collect();
     let mut used = Vec::new();
+    let mut alt_fail = 0;
     for &a in &rn {
         let Some(&c) = at[a].bonds.iter().map(|(w, _)| w).find(|&&w| w != p && nn.contains(&w) && !used.contains(&w)) else {
             return false;
         };
         used.push(c);
         let seq = [x, ord(p, a).unwrap_or(0), ord(a, c).unwrap_or(0), ord(c, n).unwrap_or(0)];
-        if seq.iter().any(|&k| k != 1 && k != 2) || (0..3).any(|i| seq[i] == seq[i + 1]) {
+        if seq.iter().any(|&k| k != 1 && k != 2) {
             return false;
         }
+        if (0..3).any(|i| seq[i] == seq[i + 1]) {
+            alt_fail += 1;
+        }
+    }
+    let fused = |x: usize| at[x].bonds.iter().filter(|&&(w, _)| is_ring_bond(at, x, w)).count() >= 3;
+    if alt_fail > 0 && (fused(p) || used.iter().any(|&c| fused(c)) || rn.iter().any(|&a| fused(a)) || fused(n)) {
+        return false;
+    }
+    if alt_fail > 0 && !(alt_fail == 1 && x == 1 && at[o].z == 7 && at[o].bonds.len() == 2) {
+        return false;
     }
     if x == 1 { at[o].num_h >= 1 } else { at[n].num_h >= 1 }
 }
