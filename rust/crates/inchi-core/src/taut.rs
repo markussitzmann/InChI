@@ -254,6 +254,9 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 let mergd: usize = 1;
                 let d = graph_dist(at, v1, v2);
                 if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("ALT {} {} d={} g={} {}", v1, v2, d, group[v1], group[v2]); }
+                if d == 1 && [v1, v2].iter().any(|&v| at[v].z == 7 && at[v].bonds.iter().any(|&(w, k)| at[w].z == 0 && at[w].z != at[v].z && k == 2 && at[w].bonds.len() >= 2)) {
+                    continue; // azole N=N(+)-O(-): the N-oxide nitrogen takes the acceptor role away
+                }
                 let carbamic = d == 2 && (at[v1].z == 7 || at[v2].z == 7) && at[v1].bonds.iter().any(|&(m, _)| {
                     at[m].z == 6 && at[m].bonds.iter().any(|&(w, _)| w == v2) && at[m].bonds.len() == 3 && at[m].bonds.iter().filter(|&&(w, _)| at[w].z == 8 && at[w].bonds.len() == 1).count() == 2
                 });
