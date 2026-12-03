@@ -282,6 +282,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 });
                 let azole_exo = azole_exo_f(v1, v2) || azole_exo_f(v2, v1);
                 if d <= mergd || sp2_mid || pyridinol || azole_exo {
+                    if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("PAIR d={} {} {} pyr={} azo={} sp2={}", d, v1, v2, pyridinol, azole_exo, sp2_mid); }
                     pairs.push((v1, v2));
                 } else if d <= maxd {
                     if std::env::var("TAUT_DEBUG").is_ok() { eprintln!("GUARD d={} z={}{} v1={} v2={}", d, at[v1].z, at[v2].z, v1, v2); }
@@ -547,6 +548,101 @@ fn graph_dist(at: &[TAtom], a: usize, b: usize) -> usize {
 
 /// 4-pyridinol/4-pyridone ring rule (`Check6MembTautRing`): ring atom `n` (valence 2), exocyclic
 /// hetero atom `o` on the para ring carbon, all bonds on both ring paths alternating.
+/// Bonds that can switch between single and double in some valid bond-order assignment
+/// (C: BOND_ALTERN after the BNS marking). Each atom carrying one double bond is "matched";
+/// a bond is alternating iff another perfect matching of the matched atoms differs on it.
+pub(crate) fn alt_bond_set(at: &[TAtom]) -> std::collections::HashSet<(usize, usize)> {
+    let n = at.len();
+    let mut matched = vec![false; n];
+    for i in 0..n {
+        let dbl = at[i].bonds.iter().filter(|b| b.1 == 2).count();
+        let other = at[i].bonds.iter().any(|b| b.1 > 2);
+        matched[i] = dbl == 1 && !other;
+    }
+    let mut out = std::collections::HashSet::new();
+    let edges: Vec<(usize, usize, bool)> = (0..n)
+        .flat_map(|i| at[i].bonds.iter().filter(move |b| b.0 > i).map(move |b| (i, b.0, b.1 == 2)))
+        .filter(|e| matched[e.0] && matched[e.1] && at[e.0].bonds.len() > 1 && at[e.1].bonds.len() > 1)
+        .collect();
+    fn pm(n: usize, adj: &Vec<Vec<usize>>, used: &mut Vec<bool>, ban: (usize, usize), budget: &mut u32) -> bool {
+        if *budget == 0 {
+            return false;
+        }
+        *budget -= 1;
+        let Some(v) = (0..n).find(|&v| !used[v] && !adj[v].is_empty()) else { return true };
+        used[v] = true;
+        for &w in &adj[v] {
+            if used[w] || (v.min(w), v.max(w)) == ban {
+                continue;
+            }
+            used[w] = true;
+            if pm(n, adj, used, ban, budget) {
+                used[w] = false;
+                used[v] = false;
+                return true;
+            }
+            used[w] = false;
+        }
+        used[v] = false;
+        false
+    }
+    let mut adj = vec![Vec::new(); n];
+    for &(a, b, _) in &edges {
+        adj[a].push(b);
+        adj[b].push(a);
+    }
+    for &(a, b, dbl) in &edges {
+        let mut used = vec![false; n];
+        for v in 0..n {
+            if adj[v].is_empty() {
+                used[v] = true;
+            }
+        }
+        let mut budget = 200_000u32;
+        let ok = if dbl {
+            // another perfect matching avoiding (a,b)
+            pm(n, &adj, &mut used, (a, b), &mut budget)
+        } else {
+            used[a] = true;
+            used[b] = true;
+            pm(n, &adj, &mut used, (usize::MAX, usize::MAX), &mut budget)
+        };
+        if ok {
+            out.insert((a, b));
+        }
+    }
+    out
+}
+
+/// Port of `are_alt_bonds` (ichiqueu.c); bond kinds 1, 2, 4 (alternating), 8 (tautomeric).
+pub(crate) fn are_alt_bonds(bonds: &[u8]) -> bool {
+    if bonds.len() < 2 || bonds[0] == 3 {
+        return false;
+    }
+    let mut next: u8 = match bonds[0] {
+        1 => 2,
+        2 => 1,
+        _ => 0,
+    };
+    for &b in &bonds[1..] {
+        let any = b == 4 || b == 9 || b == 8;
+        if next != 0 {
+            if b == next || any {
+                next = if next == 1 { 2 } else { 1 };
+                continue;
+            }
+            return false;
+        } else if b == 1 {
+            next = 2;
+        } else if b == 2 {
+            next = 1;
+        } else if !any {
+            return false;
+        }
+    }
+    true
+}
+
 fn pyridinol_pair(at: &[TAtom], n: usize, o: usize) -> bool {
     if at[n].bonds.len() != 2 || (at[o].bonds.len() != 1 && !(at[o].z == 7 && at[o].bonds.len() == 2 && at[o].num_h == 1 && at[o].bonds.iter().all(|&(w, _)| !is_ring_bond(at, o, w)))) {
         return false;
@@ -562,16 +658,30 @@ fn pyridinol_pair(at: &[TAtom], n: usize, o: usize) -> bool {
     let nn: Vec<usize> = at[n].bonds.iter().map(|&(w, _)| w).collect();
     let mut used = Vec::new();
     let mut alt_fail = 0;
+    if at[n].charge != 0 || at[p].charge != 0 || rn.iter().any(|&k| at[k].charge != 0) {
+        return false;
+    }
+    if at[n].bonds.iter().map(|b| b.1 as i32).sum::<i32>() >= 4 && at[n].z == 7 || at[p].z == 7 && at[p].bonds.iter().map(|b| b.1 as i32).sum::<i32>() >= 4 {
+        return false;
+    }
+    let altset = alt_bond_set(at);
+    let kind = |a: usize, b: usize| -> u8 {
+        if altset.contains(&(a.min(b), a.max(b))) { 4 } else { ord(a, b).unwrap_or(0) }
+    };
     for &a in &rn {
         let Some(&c) = at[a].bonds.iter().map(|(w, _)| w).find(|&&w| w != p && nn.contains(&w) && !used.contains(&w)) else {
             return false;
         };
         used.push(c);
-        let seq = [x, ord(p, a).unwrap_or(0), ord(a, c).unwrap_or(0), ord(c, n).unwrap_or(0)];
-        if seq.iter().any(|&k| k != 1 && k != 2) {
+        let ox = |k: usize| at[k].z == 7 && at[k].bonds.iter().map(|b| b.1 as i32).sum::<i32>() >= 4; // N-oxide in neutral form
+        if at[c].charge != 0 || ox(c) || ox(a) || at[c].z == 0 || at[a].z == 0 {
             return false;
         }
-        if (0..3).any(|i| seq[i] == seq[i + 1]) {
+        let kseq = [x, kind(p, a), kind(a, c), kind(c, n)];
+        if kseq.iter().any(|&k| k != 1 && k != 2 && k != 4) {
+            return false;
+        }
+        if !are_alt_bonds(&kseq) {
             alt_fail += 1;
         }
     }
