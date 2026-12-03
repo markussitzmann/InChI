@@ -46,3 +46,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   4-pyridinol ring rule; isolated d=4 pairs are left unmerged instead of refused; carbamic acid N-H excluded; unmarked sulfoxide
   centres give '?'. Latest slices: mcule_20000 1580/1641/1580/1630 per 2000, pubchem 1922/1977, inchi.sdf 352; only known mismatch #16547
   (benzotriazole N-oxide, mcule_20000 record 16547).
+- Tried (reverted): merging all endpoints of a "donor+acceptor 6-ring" into one t-group (refusal reason 10): +3..4 matches but 6-10 mismatches
+  per 2000; C merges only endpoints joined by specific alternating paths (e.g. enamine NH2 and sp3-ring NH stay separate).
+- Remaining tautomer refusals per 20000 mcule: reason 7 (~800: fused azoles, N-rich rings), 3 (~290 charged), 10 (~160 donor/acceptor rings),
+  9 (35 carbon-free rings), 5 (26 hypervalent N). All need the real FindAccessibleEndPoints/BNS alternating-path machinery.
