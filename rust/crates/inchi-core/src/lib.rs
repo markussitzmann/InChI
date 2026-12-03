@@ -151,6 +151,25 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         if n_onium == 0 && charged.len() > 1 && !charged.iter().all(|&i| { let a = &atoms_in[i]; a.charge == -1 || (0..a.valence as usize).all(|k| atoms_in[a.neighbor[k] as usize].el_number == 6 || atoms_in[a.neighbor[k] as usize].el_number == 1) }) {
             return Err(Unsupported::Charge); // several/mixed charges: C's behaviour not reproduced yet
         }
+        if !betaine && charged.len() == 1 && n_onium == 1 {
+            // quaternary ammonium plus a carboxylic-type acid: C moves the proton (zwitterion, /p+1)
+            let ni = charged[0];
+            let a = &atoms_in[ni];
+            let quat = a.el_number == 7 && a.valence == 4 && (0..4).all(|k| a.bond_type[k] == 1 && atoms_in[a.neighbor[k] as usize].el_number == 6);
+            let acid = (0..atoms_in.len()).find(|&o| {
+                let b = &atoms_in[o];
+                b.el_number == 8 && b.charge == 0 && b.valence == 1 && b.num_h == 1 && b.bond_type[0] == 1 && {
+                    let c = &atoms_in[b.neighbor[0] as usize];
+                    c.charge == 0 && (0..c.valence as usize).any(|k| c.bond_type[k] == 2 && (matches!(atoms_in[c.neighbor[k] as usize].el_number, 8 | 16) || (c.el_number == 6 && atoms_in[c.neighbor[k] as usize].el_number == 6)))
+                }
+            });
+            if let (true, Some(o)) = (quat, acid) {
+                owned[o].num_h -= 1;
+                owned[o].charge = -1;
+                betaine = true;
+                p_total += 1;
+            }
+        }
         if n_onium == 0 {
             for &i in &charged {
                 let a = &atoms_in[i];

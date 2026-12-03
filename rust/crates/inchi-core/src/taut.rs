@@ -101,7 +101,8 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
     for a in at {
         let has_neg = at.iter().any(|x| x.charge < 0);
         let betaine_ion = has_neg && (a.z == 7 && a.charge == 1 && a.num_h == 0 && a.bonds.len() == 4) || (matches!(a.z, 8 | 16) && a.charge == -1 && a.bonds.len() == 1 && a.num_h == 0);
-        if (a.charge != 0 && !betaine_ion) || a.bonds.iter().any(|b| b.1 > 3) {
+        let quat = false && a.z == 7 && a.charge == 1 && a.num_h == 0 && a.bonds.len() == 4 && a.bonds.iter().all(|&(w, k)| k == 1 && at[w].z == 6);
+        if (a.charge != 0 && !betaine_ion && !quat) || a.bonds.iter().any(|b| b.1 > 3) {
             return Err(NeedsBns(3));
         }
     }
@@ -315,6 +316,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
     }
     // a skipped (unmerged) distance-4 pair is only safe if neither end takes part in any other merge
     if skipped4.iter().any(|&(a, b)| group[a] != 0 || group[b] != 0 || pairs.iter().any(|p| [p.0, p.1].iter().any(|&x| x == a || x == b))) {
+        if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("DEFER4"); }
         return Err(NeedsBns(7));
     }
     if !pairs.is_empty() {
