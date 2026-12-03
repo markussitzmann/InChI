@@ -106,6 +106,9 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             return Err(NeedsBns(3));
         }
     }
+    // C repeats the 1,3 search while it keeps changing groups or tautomeric bonds
+    for _pass in 0..8 {
+        let snapshot = (group.clone(), taut_bond.len());
     for i in 0..n {
         if endpoint_info(at, i).is_none() {
             continue;
@@ -221,6 +224,10 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                     }
                 }
             }
+        }
+    }
+        if snapshot == (group.clone(), taut_bond.len()) {
+            break;
         }
     }
     // guard: any donor/acceptor pair outside one group joined by a longer alternating path
