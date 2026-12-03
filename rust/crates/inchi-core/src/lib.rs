@@ -85,6 +85,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     let mut owned: Vec<InpAtom> = atoms_in.to_vec();
     let mut p_total = 0i32;
     let mut betaine = false;
+    let mut dead_h = vec![false; atoms_in.len()];
     {
         let charged: Vec<usize> = (0..atoms_in.len()).filter(|&i| atoms_in[i].charge != 0 && !nitro[i]).collect();
         let is_onium = |a: &InpAtom| a.charge == 1 && matches!(a.el_number, 7 | 15) && a.num_h == 0 && a.chem_bonds_valence == 4 && !(0..a.valence as usize).any(|k| atoms_in[a.neighbor[k] as usize].el_number == 1);
@@ -128,7 +129,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         if n_onium > 0 && n_onium != charged.len() && !betaine {
             return Err(Unsupported::Charge);
         }
-        if n_onium == 0 && charged.len() > 1 && !charged.iter().all(|&i| { let a = &atoms_in[i]; a.charge == -1 || (0..a.valence as usize).all(|k| atoms_in[a.neighbor[k] as usize].el_number == 6) }) {
+        if n_onium == 0 && charged.len() > 1 && !charged.iter().all(|&i| { let a = &atoms_in[i]; a.charge == -1 || (0..a.valence as usize).all(|k| atoms_in[a.neighbor[k] as usize].el_number == 6 || atoms_in[a.neighbor[k] as usize].el_number == 1) }) {
             return Err(Unsupported::Charge); // several/mixed charges: C's behaviour not reproduced yet
         }
         if n_onium == 0 {
@@ -142,7 +143,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         (0..c.valence as usize).any(|k| c.bond_type[k] == 2 && matches!(atoms_in[c.neighbor[k] as usize].el_number, 8 | 16))
                     }) || (matches!(a.el_number, 9 | 17 | 35 | 53) && a.valence == 0)
                 } else {
-                    a.charge == 1 && a.el_number == 7 && a.num_h >= 1 && !explicit_h
+                    a.charge == 1 && a.el_number == 7 && (a.num_h >= 1 || explicit_h) && !(a.num_h >= 1 && explicit_h)
                 };
                 if !ok || near_opposite(i) || a.radical != 0 {
                     return Err(Unsupported::Charge);
@@ -150,6 +151,10 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 let o = &mut owned[i];
                 if a.charge == -1 {
                     o.num_h += 1;
+                } else if explicit_h {
+                    let hk = (0..a.valence as usize).find(|&k| atoms_in[a.neighbor[k] as usize].el_number == 1).unwrap();
+                    dead_h[a.neighbor[hk] as usize] = true;
+                    o.chem_bonds_valence -= 1;
                 } else {
                     o.num_h -= 1;
                 }
@@ -212,7 +217,9 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 return Err(Unsupported::ExplicitH);
             }
             keep[i] = false;
-            num_h[atoms_in[i].neighbor[0] as usize] += 1;
+            if !dead_h[i] {
+                num_h[atoms_in[i].neighbor[0] as usize] += 1;
+            }
         }
     }
     let mut newidx = vec![usize::MAX; n0];
