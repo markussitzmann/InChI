@@ -279,8 +279,8 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 }
                 let pyridinol = d == 4 && { let flex: Vec<bool> = group.iter().map(|&g| g != 0).collect(); pyridinol_pair(at, v1, v2, &flex) || pyridinol_pair(at, v2, v1, &flex) };
                 let flex_g: Vec<bool> = group.iter().map(|&g| g != 0).collect();
-                let via_group = |o: usize| at[o].z == 7 && (0..n).any(|m| m != o && group[m] != 0 && at[m].z == 7 && at[m].bonds.len() == 2 && pyridinol_pair(at, m, o, &flex_g));
-                if d == 4 && !pyridinol && (via_group(v1) || via_group(v2)) {
+                let via_group = |o: usize, other: usize| at[o].z == 7 && (0..n).any(|m| m != o && group[m] != 0 && group[m] == group[other] && at[m].z == 7 && at[m].bonds.len() == 2 && pyridinol_pair(at, m, o, &flex_g));
+                if d == 4 && !pyridinol && (via_group(v1, v2) || via_group(v2, v1)) {
                     pairs.push((v1, v2));
                     continue;
                 }
@@ -302,7 +302,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                     if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("PAIR d={} {} {} pyr={} azo={} sp2={}", d, v1, v2, pyridinol, azole_exo, sp2_mid); }
                     pairs.push((v1, v2));
                 } else if d <= maxd {
-                    if d == 4 && group[v1] == 0 && group[v2] == 0 && !(0..n).any(|x| graph_dist(at, v1, x) + graph_dist(at, x, v2) <= 4 && (at[x].bonds.iter().filter(|&&(w, _)| is_ring_bond(at, x, w)).count() >= 3 || at[x].charge != 0 || at[x].z == 0)) {
+                    if d == 4 && group[v1] == 0 && group[v2] == 0 && !(0..n).any(|x| graph_dist(at, v1, x) + graph_dist(at, x, v2) <= 4 && (at[x].charge != 0 || at[x].z == 0)) {
                         if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("SKIP4 {} {}", v1, v2); }
                         skipped4.push((v1, v2));
                         continue;
@@ -583,7 +583,8 @@ pub(crate) fn alt_bond_set(at: &[TAtom], flex: &[bool]) -> std::collections::Has
     for i in 0..n {
         let dbl = at[i].bonds.iter().filter(|b| b.1 == 2).count();
         let other = at[i].bonds.iter().any(|b| b.1 > 2);
-        matched[i] = dbl == 1 && !other;
+        let locked = at[i].bonds.iter().any(|&(w, k)| k == 2 && at[w].bonds.len() == 1 && !flex[w]);
+        matched[i] = dbl == 1 && !other && !locked;
     }
     let mut out = std::collections::HashSet::new();
     let edges: Vec<(usize, usize, bool)> = (0..n)
@@ -709,12 +710,14 @@ fn pyridinol_core(at: &[TAtom], n: usize, o: usize, p: usize, x: u8, flex: &[boo
         if kseq.iter().any(|&k| k != 1 && k != 2 && k != 4) {
             return false;
         }
+        if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("KSEQ n={} o={} p={} {:?}", n, o, p, kseq); }
         if !are_alt_bonds(&kseq) {
             alt_fail += 1;
         }
     }
     let fused = |x: usize| at[x].bonds.iter().filter(|&&(w, _)| is_ring_bond(at, x, w)).count() >= 3;
-    if alt_fail > 0 && (fused(p) || used.iter().any(|&c| fused(c)) || rn.iter().any(|&a| fused(a)) || fused(n)) {
+    let bridge_n = |x: usize| at[x].z != 6 && fused(x);
+    if bridge_n(p) || used.iter().any(|&c| bridge_n(c)) || rn.iter().any(|&a| bridge_n(a)) || bridge_n(n) {
         return false;
     }
     if alt_fail > 0 && !(alt_fail == 1 && x == 1 && at[o].z == 7 && at[o].bonds.len() == 2) {

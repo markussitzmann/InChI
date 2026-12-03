@@ -42,3 +42,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   2000 on mcule; treating a fully alternating 6-ring as BOND_ALTERN in `pyridinol_pair` fixed NH2-pyridines (4-aminopyridine).
   Remaining wrong cases: fused ring systems (pyrrolo/pyrazolo-pyrimidines, purine-like), N-oxide/S(IV) rings, 4-ring lactam
   with exocyclic NH, 6-aminouracil dimers. Those need the real ring-system alt-bond marking, not more guards.
+- 2026-12-03 progress: alt-bond marking (`alt_bond_set`, matching test incl. mobile-H endpoints) + `are_alt_bonds` port drive the
+  4-pyridinol ring rule; isolated d=4 pairs are left unmerged instead of refused; carbamic acid N-H excluded; unmarked sulfoxide
+  centres give '?'. Latest slices: mcule_20000 1580/1641/1580/1630 per 2000, pubchem 1922/1977, inchi.sdf 352; only known mismatch #16547
+  (benzotriazole N-oxide, mcule_20000 record 16547).
