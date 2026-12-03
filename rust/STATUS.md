@@ -34,3 +34,7 @@ Findings from reading `ichitaut.c` / `ichiqueu.c`:
 Plan: (1) gate ring handlers on "1,3 pass made no change"; (2) port Check6/5/7 faithfully, replace
 `pyridinol_pair`/`azole_exo`; (3) replace `alt_path` with a proper alternating-path (BNS-lite) search; each step
 validated by `diff_inchi.py` with 0 mismatches before commit.
+- Gating the ring handlers on "no 1,3 group exists" was tried and is wrong (aminopyridine amides lose the ring-N endpoint); reverted.
+- Key obstacle for a faithful `Check6MembTautRing`: C tests `are_alt_bonds` on bond types after BNS alternation marking
+  (BOND_ALTERN/TAUTOM per ring system), not on the input Kekule orders. A faithful port needs that alt-bond marking
+  of ring systems first (aromatic resonance via BNS), which is the real next building block.
