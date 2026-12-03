@@ -432,7 +432,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 let wedged = (0..v).any(|k| a.bond_stereo[k] > 0);
                 if !wedged {
                     // an unmarked but stereogenic centre would be reported as `?` by C
-                    if matches!(a.el_number, 15 | 33 | 16 | 34) && a.charge == 0 && c.symm.len() == m && v == 3 && num_h[idx[g]] == 0 {
+                    if matches!(a.el_number, 15 | 33 | 16 | 34) && a.charge == 0 && st_symm.len() == m && v == 3 && num_h[idx[g]] == 0 {
                         // phosphines and similar pyramidal centres are also reported as `?` by C
                         let mut sy: Vec<u16> = (0..v).map(|k| st_symm[local[&newidx[a.neighbor[k] as usize]]]).collect();
                         sy.sort_unstable();
