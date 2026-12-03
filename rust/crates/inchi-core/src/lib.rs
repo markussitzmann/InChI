@@ -84,6 +84,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     // cations N+(H) lose one; the net charge becomes the /p layer
     let mut owned: Vec<InpAtom> = atoms_in.to_vec();
     let mut p_total = 0i32;
+    let mut betaine = false;
     {
         let charged: Vec<usize> = (0..atoms_in.len()).filter(|&i| atoms_in[i].charge != 0 && !nitro[i]).collect();
         let is_onium = |a: &InpAtom| a.charge == 1 && matches!(a.el_number, 7 | 15) && a.num_h == 0 && a.chem_bonds_valence == 4 && !(0..a.valence as usize).any(|k| atoms_in[a.neighbor[k] as usize].el_number == 1);
@@ -95,7 +96,36 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             })
         };
         let n_onium = charged.iter().filter(|&&i| is_onium(&atoms_in[i])).count();
-        if n_onium > 0 && n_onium != charged.len() {
+        let acid_anion = |i: usize| {
+            let a = &atoms_in[i];
+            a.charge == -1 && matches!(a.el_number, 8 | 16) && a.valence == 1 && a.radical == 0 && {
+                let c = &atoms_in[a.neighbor[0] as usize];
+                c.charge == 0 && (0..c.valence as usize).any(|k| c.bond_type[k] == 2 && matches!(atoms_in[c.neighbor[k] as usize].el_number, 8 | 16))
+            }
+        };
+        let n_acid = charged.iter().filter(|&&i| acid_anion(i)).count();
+        betaine = n_onium > 0 && n_onium + n_acid == charged.len() && n_acid == n_onium && {
+            // every charged atom must share its connected component with the opposite charge (zwitterion, not a salt)
+            let comp_charge = |start: usize| {
+                let mut seen = vec![false; atoms_in.len()];
+                let mut st = vec![start];
+                seen[start] = true;
+                let mut sum = 0i32;
+                while let Some(u) = st.pop() {
+                    sum += atoms_in[u].charge as i32;
+                    for k in 0..atoms_in[u].valence as usize {
+                        let w = atoms_in[u].neighbor[k] as usize;
+                        if !seen[w] {
+                            seen[w] = true;
+                            st.push(w);
+                        }
+                    }
+                }
+                sum
+            };
+            charged.iter().all(|&i| comp_charge(i) == 0)
+        };
+        if n_onium > 0 && n_onium != charged.len() && !betaine {
             return Err(Unsupported::Charge);
         }
         if n_onium == 0 && charged.len() > 1 {
@@ -139,7 +169,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         // unchanged (`/q` layer); everything else is neutralised/moved by normalization
         if a.charge != 0 && !nitro[ai] {
             let onium = a.charge == 1 && matches!(a.el_number, 7 | 15) && a.num_h == 0 && a.chem_bonds_valence == 4;
-            if !onium || ncharge_neg {
+            if (!onium && !(betaine && a.charge == -1)) || ncharge_neg {
                 return Err(Unsupported::Charge);
             }
         }
@@ -268,6 +298,9 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             .collect();
         let tgroups = taut::find_groups(&tat).map_err(|e| { if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("NEEDSBNS {}", e.0); } Unsupported::Tautomer })?;
         let mut is_ep = vec![false; m];
+        if betaine && !tgroups.is_empty() {
+            return Err(Unsupported::Charge); // anion joins mobile-H groups ((H-,..)): not reproduced
+        }
         for g in &tgroups {
             for &e in &g.endpoints {
                 is_ep[e] = true;
