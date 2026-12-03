@@ -80,6 +80,25 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             nitro[os[0]] = true;
         }
     }
+    // azides R-N=N+=N-: charges cancel in the result
+    let mut azide = vec![false; atoms_in.len()];
+    for (i, a) in atoms_in.iter().enumerate() {
+        if nitro[i] || a.el_number != 7 || a.charge != 1 || a.num_h != 0 || a.radical != 0 || a.valence != 2 || a.bond_type[0] != 2 || a.bond_type[1] != 2 {
+            continue;
+        }
+        let (n0, n1) = (a.neighbor[0] as usize, a.neighbor[1] as usize);
+        for (t, r) in [(n0, n1), (n1, n0)] {
+            let (at_, ar) = (&atoms_in[t], &atoms_in[r]);
+            if at_.el_number == 7 && at_.charge == -1 && at_.valence == 1 && at_.num_h == 0 && at_.radical == 0
+                && ar.el_number == 7 && ar.charge == 0 && ar.valence == 2 && ar.num_h == 0 && ar.radical == 0
+            {
+                nitro[i] = true;
+                nitro[t] = true;
+                azide[i] = true;
+                azide[r] = true;
+            }
+        }
+    }
     // proton-transfer normalisation of simple charges: anions (O-, S-, N-, halide-) take an H,
     // cations N+(H) lose one; the net charge becomes the /p layer
     let mut owned: Vec<InpAtom> = atoms_in.to_vec();
@@ -682,6 +701,9 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     let cumulene = |x: &InpAtom| (0..x.valence as usize).filter(|&q| x.bond_type[q] == 2).count() > 1;
                     if (a.valence == 1 && a.num_h == 0) || (b.valence == 1 && b.num_h == 0) {
                         continue; // terminal =O, =S: no stereo possible
+                    }
+                    if azide[ia] && azide[ib] {
+                        continue; // azide N=N+=N-: charges cancel, no stereo
                     }
                     if cumulene(a) || cumulene(b) {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) }; // allenes / cumulenes
