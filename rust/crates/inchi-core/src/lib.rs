@@ -327,12 +327,16 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         // skeleton orbits refined by the hydrogen count (CH2 and CH3 on the same atom are not equivalent)
         let st_symm: Vec<u16> = {
             let base = if c.symm.len() == m { &c.symm } else { &c.bare_symm };
-            if base.len() == m { (0..m).map(|l| base[l].saturating_mul(8).saturating_add(num_h[idx[members[l]]].clamp(0, 7) as u16)).collect() } else { Vec::new() }
+            if base.len() == m { (0..m).map(|l| base[l].saturating_mul(8).saturating_add(if is_ep[l] { 0 } else { num_h[idx[members[l]]].clamp(0, 7) as u16 })).collect() } else { Vec::new() }
         };
         let mut stereo: Vec<(u16, i8)> = Vec::new();
         let mut orbit_par: Vec<(usize, i8)> = Vec::new();
         let mut borb: Vec<((u16, u16), i8)> = Vec::new();
         let mut undefined_centre = false;
+        let mut undef_ranks: Vec<u16> = Vec::new();
+        let mut undef_uncertain = false;
+        let mut ring_pair_ranks: Vec<u16> = Vec::new();
+        let mut ring_pair_locals: Vec<(u16, usize)> = Vec::new();
         let mut bstereo: Vec<(u16, u16, i8)> = Vec::new();
         let mut sym_ends = 0;
         let coincident = (0..atoms_in.len()).any(|i| (i + 1..atoms_in.len()).any(|j| (atoms_in[i].x - atoms_in[j].x).abs() < 1e-3 && (atoms_in[i].y - atoms_in[j].y).abs() < 1e-3));
@@ -349,7 +353,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         let mut sy: Vec<u16> = (0..v).map(|k| st_symm[local[&newidx[a.neighbor[k] as usize]]]).collect();
                         sy.sort_unstable();
                         if sy.windows(2).all(|w| w[0] != w[1]) {
-                            undefined_centre = true;
+                            { undefined_centre = true; undef_ranks.push(c.canon_rank[li]); }
                         }
                     }
                     // quaternary N+ (N-oxides, onium) and tetrahedral S/P/As/Se with four distinct substituents
@@ -362,7 +366,16 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         let mut sy: Vec<u16> = (0..v).map(|k| st_symm[local[&newidx[a.neighbor[k] as usize]]]).collect();
                         sy.sort_unstable();
                         if sy.windows(2).all(|w| w[0] != w[1]) {
-                            undefined_centre = true;
+                            { undefined_centre = true; undef_ranks.push(c.canon_rank[li]); }
+                        } else {
+                            let nbl: Vec<usize> = (0..v).map(|k| local[&newidx[a.neighbor[k] as usize]]).collect();
+                            let rp = nbl.iter().enumerate().any(|(x, &u)| nbl.iter().skip(x + 1).any(|&w| st_symm[u] == st_symm[w] && ring_through(&cadj, li, u, w)));
+                            let mut u = sy.clone();
+                            u.dedup();
+                            if rp && u.len() + 1 == sy.len() {
+                                ring_pair_ranks.push(c.canon_rank[li]);
+                                ring_pair_locals.push((c.canon_rank[li], li));
+                            }
                         }
                     }
                     let n_expl = (0..v).filter(|&k| !keep[a.neighbor[k] as usize]).count();
@@ -379,8 +392,39 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         // ring centres with two equivalent ring neighbours (1,4-disubstituted cyclohexane etc.)
                         // are pseudo-asymmetric: C reports them as `?` when other stereo is defined
                         let ring_pair = nbl.iter().enumerate().any(|(x, &u)| nbl.iter().skip(x + 1).any(|&w| st_symm[u] == st_symm[w] && ring_through(&cadj, li, u, w)));
-                        if sy.windows(2).all(|w| w[0] != w[1]) || polycyclic_at(&cadj, li) || ring_pair {
-                            undefined_centre = true;
+                        // equivalent neighbours that are stereocentres themselves (S/P/As/Se, N+) make this centre pseudo-asymmetric
+                        let nb_atoms: Vec<usize> = (0..v).filter(|&k| keep[a.neighbor[k] as usize]).map(|k| a.neighbor[k] as usize).collect();
+                        if nb_atoms.iter().enumerate().any(|(x, &u)| nb_atoms.iter().skip(x + 1).any(|&w| st_symm[local[&newidx[u]]] == st_symm[local[&newidx[w]]] && (matches!(atoms_in[u].el_number, 15 | 16 | 33 | 34) || (atoms_in[u].el_number == 7 && atoms_in[u].charge != 0)))) {
+                            undef_uncertain = true;
+                        }
+                        let eq_nonring = nbl.iter().enumerate().any(|(x, &u)| nbl.iter().skip(x + 1).any(|&w| st_symm[u] == st_symm[w] && !ring_through(&cadj, li, u, w)));
+                        if sy.windows(2).all(|w| w[0] != w[1]) && (0..v).any(|k| a.bond_stereo[k] < 0) {
+                            undef_uncertain = true; // a neighbour's wedge ends here: C may still derive a parity
+                        } else if sy.windows(2).all(|w| w[0] != w[1]) {
+                            { undefined_centre = true; undef_ranks.push(c.canon_rank[li]); }
+                        } else if (polycyclic_at(&cadj, li) && !eq_nonring && {
+                            // class sizes [1,1,2], [1,2] or [1,3]: bridgeheads of cages (adamantane etc.)
+                            let mut sz: Vec<usize> = Vec::new();
+                            let mut i0 = 0;
+                            while i0 < sy.len() {
+                                let mut j0 = i0;
+                                while j0 < sy.len() && sy[j0] == sy[i0] {
+                                    j0 += 1;
+                                }
+                                sz.push(j0 - i0);
+                                i0 = j0;
+                            }
+                            sz.sort_unstable();
+                            sz == [1, 1, 2] || sz == [1, 2] || sz == [1, 3]
+                        }) {
+                            undef_uncertain = true; // C marks cage bridgeheads `?` but not spiro/fused look-alikes: not understood
+                        } else if ring_pair && {
+                            let mut u = sy.clone();
+                            u.dedup();
+                            u.len() + 1 == sy.len() // exactly one equivalent pair, the rest distinct
+                        } {
+                            ring_pair_ranks.push(c.canon_rank[li]); // `?` only if a partner centre exists (cis/trans ring pair)
+                            ring_pair_locals.push((c.canon_rank[li], li));
                         }
                     }
                     continue;
@@ -635,8 +679,31 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             if sym_ends > 0 && (sym_ends > 1 || !stereo.is_empty() || !bstereo.is_empty() || members.iter().any(|&g| { let x = &atoms_in[idx[g]]; (0..x.valence as usize).any(|k| x.bond_stereo[k] != 0) })) {
                 { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
             }
-            if undefined_centre && !(stereo.is_empty() && bstereo.is_empty()) {
-                { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
+            if ring_pair_ranks.len() >= 2 {
+                // partners must share a ring system (cis/trans on the same ring)
+                let comp_of = |l: usize| ring_component(&cadj, l);
+                let mut keep_r: Vec<u16> = Vec::new();
+                for (x, &(rx, lx)) in ring_pair_locals.iter().enumerate() {
+                    if ring_pair_locals.iter().enumerate().any(|(y, &(_, ly))| y != x && comp_of(lx) == comp_of(ly)) {
+                        keep_r.push(rx);
+                    }
+                }
+                if !keep_r.is_empty() {
+                    undefined_centre = true;
+                    undef_ranks.extend(keep_r);
+                }
+            }
+            if (undefined_centre || undef_uncertain) && !(stereo.is_empty() && bstereo.is_empty()) {
+                if !bstereo.is_empty() || undef_uncertain || undef_ranks.len() > 4 {
+                    { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
+                }
+                // unresolved centres are listed with parity `?`
+                undef_ranks.sort_unstable();
+                undef_ranks.dedup();
+                for &r in &undef_ranks {
+                    stereo.push((r, 3));
+                }
+                stereo.sort_unstable();
             }
         }
         built.push(Component {
@@ -758,12 +825,12 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         if st.is_empty() {
             return Ok(s);
         }
-        let inverted = st[0].1 == 2;
+        let inverted = st.iter().find(|x| x.1 != 3).map_or(false, |x| x.1 == 2);
         let txt: Vec<String> = st
             .iter()
             .map(|&(n, p)| {
-                let p = if inverted { 3 - p } else { p };
-                format!("{n}{}", if p == 1 { '-' } else { '+' })
+                let p = if inverted && p != 3 { 3 - p } else { p };
+                format!("{n}{}", match p { 1 => '-', 2 => '+', _ => '?' })
             })
             .collect();
         let parts: Vec<String> = (0..built.len()).map(|j| if j == i { txt.join(",") } else { String::new() }).collect();
@@ -1007,4 +1074,36 @@ fn ring_through(adj: &[Vec<usize>], c: usize, u: usize, w: usize) -> bool {
         }
     }
     false
+}
+
+/// Smallest atom index of the connected component of ring bonds containing `v` (usize::MAX-free).
+fn ring_component(adj: &[Vec<usize>], v: usize) -> usize {
+    let n = adj.len();
+    let ring_edge = |a: usize, b: usize| {
+        let mut seen = vec![false; n];
+        seen[a] = true;
+        let mut st = vec![a];
+        while let Some(u) = st.pop() {
+            for &w in &adj[u] {
+                if (u == a && w == b) || (u == b && w == a) || seen[w] {
+                    continue;
+                }
+                seen[w] = true;
+                st.push(w);
+            }
+        }
+        seen[b]
+    };
+    let mut comp = vec![false; n];
+    comp[v] = true;
+    let mut st = vec![v];
+    while let Some(u) = st.pop() {
+        for &w in &adj[u] {
+            if !comp[w] && ring_edge(u, w) {
+                comp[w] = true;
+                st.push(w);
+            }
+        }
+    }
+    (0..n).find(|&i| comp[i]).unwrap_or(v)
 }
