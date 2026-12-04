@@ -167,3 +167,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
 - 2026-12-04 (29, BNS/ring-alternation port, iteration 2): refusal 10's "exocyclic C=C on a ring carbon" guard is now evaluated per donor/acceptor ring (`donor_acceptor_rings`, the C=C must sit on an atom of that ring)
   instead of anywhere in the molecule, a step toward per-ring-system alternation. mcule_20000 18325 (+2), 1 mismatch (#18181); pubchem slice 9780, inchi.sdf 394, alex_clark 204 unchanged; `cargo test` green.
   Next: replace the `near_ring_n` guard (plain ring N two bonds from a group endpoint, mcule #3606) by an alternating-path test over `alt_bond_set`.
+- 2026-12-04 (30, BNS/ring-alternation port, iteration 3, negative result, no code change): tried replacing the `near_ring_n` guard (refusal 10) by "an alternating u-m-v path exists through `alt_bond_set` with the
+  group endpoints as flex atoms": mcule_20000 18333 (+8) but brings back #3606 (pyrimidinone with exocyclic NH: C moves the H along the longer N8-C9=C15 / N10=C11-C12=O13 conjugated path, which the endpoint-flex
+  matching does not see). Not committed. Real fix needs the proton/charge path search of `FindAccessibleEndPoints` over the whole conjugated ring system (BNS with group endpoints as sources/sinks), not a ring-bond matching.
+  Next: port that search (alternating path from a donor endpoint to an acceptor endpoint over all conjugated bonds, length-unbounded) as `taut::bns_path` and test it first on the `alt_path` call sites.
