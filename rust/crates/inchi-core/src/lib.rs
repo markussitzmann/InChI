@@ -769,6 +769,22 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         continue; // azide N=N+=N-: charges cancel, no stereo
                     }
                     if cumulene(a) || cumulene(b) {
+                        // no stereo: allenes C=C=C, isothiocyanates/carbodiimides R-N=C=X (cumulated carbon), S(=O)=N without any H donor
+                        // (otherwise C forms a mobile-H group across S that is not modelled); nitrones N(=O)=C keep stereo in C
+                        let doubles = |x: &InpAtom| (0..x.valence as usize).filter(|&q| x.bond_type[q] == 2).count();
+                        let pair = (a.el_number.min(b.el_number), a.el_number.max(b.el_number));
+                        let no_donor = !(0..n0).any(|x| matches!(atoms_in[x].el_number, 7 | 8 | 16) && num_h[x] > 0);
+                        let skip = match pair {
+                            (6, 6) => {
+                                // allene: no stereo; [3]cumulenes (a chain of three double bonds) keep cis/trans stereo
+                                let chain = |x: &InpAtom, other: usize| doubles(x) > 1 && (0..x.valence as usize).any(|q| x.bond_type[q] == 2 && x.neighbor[q] as usize != other && doubles(&atoms_in[x.neighbor[q] as usize]) > 1);
+                                !chain(a, ib) && !chain(b, ia)
+                            }
+                            (6, 7) => { let ce = if a.el_number == 6 { a } else { b }; doubles(ce) > 1 && doubles(if a.el_number == 6 { b } else { a }) == 1 }
+                            (7, 16) => no_donor,
+                            _ => false,
+                        };
+                        if skip { continue; }
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) }; // allenes / cumulenes
                     }
                     let (Some(sa), Some(sb)) = (subs(a, ib), subs(b, ia)) else {

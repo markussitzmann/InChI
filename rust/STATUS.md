@@ -108,3 +108,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
 - 2026-12-04 (14): C=C stereo with an NH2 substituent on the sp2 carbon refuses only when tetrahedral stereo exists (inchi.sdf #1666 has a wedge centre; C `b5-4-`, Rust `+`);
   without tetra stereo +56 per 20000 mcule (17363). CH=NH imines (one substituent + H on the carbon end) also get a `b..?` entry when other stereo exists
   (inchi.sdf #1915: C `b5-3-,6-2-,7-1?`). pubchem 17669/18000, inchi.sdf 374, mcule 1649/2000, alex_clark 89: 0 new mismatches (#18181 only).
+- 2026-12-04 (15): cumulated double bonds no longer refuse stereo in three cases where C prints no stereo for the bond: allenes C=C=C (not [3]cumulenes: a chain of three
+  double bonds keeps cis/trans, inchi.sdf #232/#755 `b4-3-`), R-N=C=X (isothiocyanate/carbodiimide: the cumulated atom is the carbon; nitrones drawn N(=O)=C
+  keep stereo, mcule #16399 `b19-9-`), and S(=O)=N without any N/O/S-H donor (with a donor C forms a mobile-H group across S, mcule #10081 `(H2,5,6,7)`: not modelled).
+  mcule_20000 17433 (+70), pubchem 17672/18000, inchi.sdf 381, mcule 1661/2000, alex_clark 90: 0 new mismatches (#18181 only).
