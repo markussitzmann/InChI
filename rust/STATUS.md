@@ -68,3 +68,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
 - 2026-12-04 (4): nitrate esters R-O-N(=O)=O (bridging O without H, single bond) are treated like nitro groups (neutral, no endpoints): they hit
   refusal 5 before. Nitric acid / O-H third oxygen stays out (C gives `(H,2,3,4)`). mcule_20000 16291 match (+12), 1 mismatch (#18181);
   pubchem 1950/2000 (+ slice 2000-8000: 5905/6000, 0 mismatches), inchi.sdf 362.
+- 2026-12-04 (5): refusal 11 (S(IV)=N, e.g. benzisothiazoles) is deferred: only refused when a mobile-H group forms or any H donor exists
+  (C then merges donor and S=N acceptor across the S, e.g. mcule_20000 #5724 `(H,12,13)`); without donors C prints no group and Rust now
+  prints the plain structure. +3 matches per 20000 mcule (16294), 1 mismatch (#18181); pubchem 7855/8000, inchi.sdf 362, 0 mismatches.
+  Remaining reason 12 (S-H hypervalent sulfur, 8/20000): C keeps the H on S, e.g. `23H` and `(H,13,15,16)` groups, not understood.

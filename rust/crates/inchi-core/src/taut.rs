@@ -106,6 +106,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             return Err(NeedsBns(3));
         }
     }
+    let mut s4n = false; // S(IV)=N present: C may group across the S; only matters if a group forms
     // C repeats the 1,3 search while it keeps changing groups or tautomeric bonds
     for _pass in 0..8 {
         let snapshot = (group.clone(), taut_bond.len());
@@ -124,7 +125,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             // empirical: S(IV) (e.g. sulfinamide) is not a centerpoint, S(VI) is
             if at[z].z == 16 && at[z].bonds.iter().map(|b| b.1 as i32).sum::<i32>() - (at[z].bonds.len() as i32) < 2 {
                 if at[z].bonds.iter().any(|&(e, o)| at[e].z == 7 && o == 2) {
-                    return Err(NeedsBns(11)); // S(IV)=N ring systems: C groups across the S
+                    s4n = true; // S(IV)=N ring systems: C groups across the S; refused below if any group forms
                 }
                 continue;
             }
@@ -361,6 +362,9 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 group[k] = id;
             }
         }
+    }
+    if s4n && (group.iter().any(|&g| g != 0) || (0..n).any(|i| endpoint_info(at, i).map_or(false, |e| e.donor))) {
+        return Err(NeedsBns(11));
     }
     if group.iter().any(|&g| g != 0) && has_donor_acceptor_ring(at) {
         return Err(NeedsBns(10)); // ring with NH and =N- plus an exocyclic donor: ring-wide alternation not modelled
