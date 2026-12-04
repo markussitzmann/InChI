@@ -391,9 +391,11 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
     // a plain ring N (not in a group) two bonds from a group endpoint: C merges it via an alternating path we do not find (mcule #3606)
     let near_ring_n = (0..n).any(|v| at[v].z == 7 && group[v] == 0 && at[v].bonds.len() == 2 && (0..n).any(|u| group[u] != 0 && graph_dist(at, u, v) == 2));
     // exocyclic C=C on a ring carbon: ring alternation is interrupted, C's groups differ (mcule #3940, #7047)
-    let exo_cc = (0..n).any(|u| at[u].z == 6 && at[u].bonds.iter().any(|&(w, k)| k == 2 && at[w].z == 6 && !is_ring_bond(at, u, w) && at[u].bonds.iter().any(|&(x, _)| is_ring_bond(at, u, x))));
-    let lift10 = !near_ring_n && !exo_cc;
-    if !lift10 && group.iter().any(|&g| g != 0) && has_donor_acceptor_ring(at) {
+    let exo_cc_at = |u: usize| at[u].z == 6 && at[u].bonds.iter().any(|&(w, k)| k == 2 && at[w].z == 6 && !is_ring_bond(at, u, w) && at[u].bonds.iter().any(|&(x, _)| is_ring_bond(at, u, x)));
+    // refusal 10 applies to a donor/acceptor ring that C may merge: near a plain ring N, or interrupted by an exocyclic C=C on one of its own atoms
+    let da_rings = if group.iter().any(|&g| g != 0) { donor_acceptor_rings(at) } else { Vec::new() };
+    let refuse10 = !da_rings.is_empty() && (near_ring_n || da_rings.iter().any(|r| r.iter().any(|&u| exo_cc_at(u))));
+    if refuse10 {
         return Err(NeedsBns(10)); // ring with NH and =N- plus an exocyclic donor: ring-wide alternation not modelled
     }
     let ring_in_group = (0..n).any(|x| group[x] != 0 && at[x].bonds.iter().any(|&(w, _)| is_ring_bond(at, x, w)));
@@ -778,18 +780,16 @@ fn pyridinol_core(at: &[TAtom], n: usize, o: usize, p: usize, x: u8, flex: &[boo
 /// A 6-membered ring holding a ring NH (valence 2, one H) and a ring =N- together with a ring
 /// carbon that carries an exocyclic NH/OH/NH2 (pyrazinone-like): C extends the mobile-H group
 /// over the whole ring through alternating bonds.
-fn has_donor_acceptor_ring(at: &[TAtom]) -> bool {
-    fn dfs(at: &[TAtom], start: usize, v: usize, path: &mut Vec<usize>, out: &mut bool) {
-        if *out {
-            return;
-        }
+/// 6-rings holding an N-H, a plain =N- and a ring carbon with an exocyclic N/O-H donor (one entry per ring atom set).
+fn donor_acceptor_rings(at: &[TAtom]) -> Vec<Vec<usize>> {
+    fn dfs(at: &[TAtom], start: usize, v: usize, path: &mut Vec<usize>, out: &mut Vec<Vec<usize>>) {
         if path.len() == 6 {
             if at[v].bonds.iter().any(|&(w, _)| w == start) {
                 let nh = path.iter().any(|&x| at[x].z == 7 && at[x].num_h == 1 && at[x].bonds.len() == 2);
                 let an = path.iter().any(|&x| at[x].z == 7 && at[x].num_h == 0 && at[x].bonds.len() == 2 && at[x].bonds.iter().any(|b| b.1 == 2));
                 let exo = path.iter().any(|&x| at[x].z == 6 && at[x].bonds.iter().any(|&(w, _)| !path.contains(&w) && matches!(at[w].z, 7 | 8) && at[w].num_h >= 1));
                 if nh && an && exo {
-                    *out = true;
+                    out.push(path.clone());
                 }
             }
             return;
@@ -802,14 +802,11 @@ fn has_donor_acceptor_ring(at: &[TAtom]) -> bool {
             }
         }
     }
-    let mut out = false;
+    let mut out = Vec::new();
     for st in 0..at.len() {
         dfs(at, st, st, &mut vec![st], &mut out);
-        if out {
-            return true;
-        }
     }
-    false
+    out
 }
 
 fn is_ring_bond(at: &[TAtom], a: usize, b: usize) -> bool {

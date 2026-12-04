@@ -164,3 +164,6 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
 - 2026-12-04 (28, BNS/ring-alternation port, loop iteration 1): `taut::alt_tests` pins the current matching-based `alt_bond_set` / `are_alt_bonds` (benzene in both Kekule forms, sp3-interrupted ring,
   exocyclic C=O locking a ring atom, bond-kind sequences) so later replacement by a real BNS-style alternation can be checked unit-wise. No behaviour change: mcule_20000 18323 match, 1 mismatch (#18181), `cargo test` green.
   Next step: model exocyclic double bonds / charged centres in the alternation (refusal 10 guards (a)/(b), STATUS item 19) instead of the two guards.
+- 2026-12-04 (29, BNS/ring-alternation port, iteration 2): refusal 10's "exocyclic C=C on a ring carbon" guard is now evaluated per donor/acceptor ring (`donor_acceptor_rings`, the C=C must sit on an atom of that ring)
+  instead of anywhere in the molecule, a step toward per-ring-system alternation. mcule_20000 18325 (+2), 1 mismatch (#18181); pubchem slice 9780, inchi.sdf 394, alex_clark 204 unchanged; `cargo test` green.
+  Next: replace the `near_ring_n` guard (plain ring N two bonds from a group endpoint, mcule #3606) by an alternating-path test over `alt_bond_set`.
