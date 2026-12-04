@@ -125,3 +125,8 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   substituents joined by a ring still refuse (cyclohexylidene acetic acid: C finds the arms diastereotopic through the 4-substituent, pubchem #5169 `b10-9-`); applying that refusal
   to non-tautomeric molecules cost 71 matches, so it is limited to them. Mismatch #785 (mcule: Rust (H,7,8) amidine group across an exocyclic C=C, C keeps NH) was hidden by the
   old refusal and is not hit any more. mcule_20000 17838 (+73), pubchem 17699/18000 (+20), inchi.sdf 387, mcule 1696/2000, alex_clark 92: 0 new mismatches (#18181 only).
+- 2026-12-04 (19): refusal 10 (ring with NH and =N- plus an exocyclic donor; 183 per 20000 mcule) is lifted when (a) no plain ring N outside the groups sits two bonds from a
+  group endpoint (C merges it through an alternating path that Rust misses: mcule #3606 C `(H,10,12,14)`) and (b) the molecule has no exocyclic C=C on a ring carbon (ring alternation
+  interrupted, C groups differ: #3940 Rust over-merges `(H2,12,13,15)`, #7047 Rust finds `(H2,20,21,23)` where C has no group). Unconditional lift: +170 but 3 new mismatches (#3606, #3940,
+  #7047); with both guards +159, none. mcule_20000 17997, pubchem 17699/18000, inchi.sdf 390, mcule 1710/2000, alex_clark 92: 0 new mismatches (#18181 only).
+  The real fix is Kekule-independent alternation (BNS-style) of ring systems with exocyclic double bonds.
