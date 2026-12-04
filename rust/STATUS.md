@@ -212,3 +212,11 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   or two groups ((H2,11,13,14,16), (H,11,12,15), (H2,7,8,9) ...); pair features (d, H counts, group sizes, ring membership) do not separate them from the 185 right ones.
   Not committed (rule: 0 new mismatches). Next: use `scripts/build_c_trace.sh` on the 17 BAD records to see which template registers the merged endpoints (probably `nGet15TautInAltPath` or the 1,3 pass via
   C's different bond marking), then port that template and merge only what it reports.
+- 2026-12-05 (38, BNS/ring-alternation port, iteration 11): C structure confirmed from `ichi_bns.c:5583`: `MarkTautomerGroups` is called again while it reports changes; each call runs the 1,3 pass(es) and, only if
+  they changed nothing, the ring templates, whose `RegisterEndPoints` + `SetTautomericBonds` feed the next call's 1,3 pass (C trace of the 17 BAD records: 1,3 registrations like `2 11` come right after a 5-ring
+  template `2 3`). Rust now does the same loop: `find_groups` repeats {1,3 passes, pair stage} up to 3 rounds; after d=1 (azole) pair merges the bonds of the 5-membered rings through the pair are marked
+  tautomeric, which the next round's 1,3 pass honours. mcule_20000 18343 (+6), 1 mismatch (#18181); inchi.sdf 395 (+1); pubchem slice 9780, alex_clark 204 unchanged; `cargo test` green.
+  Still open (the 17 BAD records of the skipped-pair experiment, e.g. #979: pyrazole group {N2,N3} + lactim group {O10,N11} joined through C1): in round 1 the 1,3 pass sees both groups on centrepoint C1 but
+  `find_accessible` does not connect N11 to N2, because its alternating path ends at N3 (same group as N2) and the target must be the very atom; trying `hop` there changed nothing. C's FindAccessibleEndPoints works on the
+  BNS with group vertices and tautomeric bonds as flexible, so the next step is to give `find_accessible`/`alt_path` the `taut_bond` set (a taut bond may be single or double) and accept any endpoint of the target's group.
+  Then drop the final skipped3 check (+120 matches, 18 mismatches pending this).

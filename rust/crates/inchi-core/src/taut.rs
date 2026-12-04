@@ -111,6 +111,11 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
         }
     }
     let mut s4n = false; // S(IV)=N present: C may group across the S; only matters if a group forms
+    let mut skipped3: Vec<(usize, usize)> = Vec::new();
+    // C calls MarkTautomerGroups again while it reports changes: the ring templates (here: the pair stage) mark bonds
+    // tautomeric and the 1,3 pass then sees them
+    'outer: for round in 0..3 {
+    skipped3.clear();
     // C repeats the 1,3 search while it keeps changing groups or tautomeric bonds
     for _pass in 0..8 {
         let snapshot = (group.clone(), taut_bond.len());
@@ -243,7 +248,6 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
     };
     let mut pairs: Vec<(usize, usize)> = Vec::new();
     let mut skipped4: Vec<(usize, usize)> = Vec::new();
-    let mut skipped3: Vec<(usize, usize)> = Vec::new();
     for v1 in 0..n {
         let d = group[v1] != 0 || endpoint_info(at, v1).map_or(false, |e| e.donor);
         if !d {
@@ -387,6 +391,42 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 group[k] = id;
             }
         }
+    }
+    if round < 2 {
+        let before = taut_bond.len();
+        for &(a, b) in &pairs {
+            if graph_dist(at, a, b) == 1 {
+                // bonds of the 5-membered rings through the bond a-b
+                fn walk(at: &[TAtom], a: usize, v: usize, path: &mut Vec<usize>, out: &mut Vec<Vec<usize>>) {
+                    if path.len() == 5 {
+                        if at[v].bonds.iter().any(|&(w, _)| w == a) {
+                            out.push(path.clone());
+                        }
+                        return;
+                    }
+                    for &(w, _) in &at[v].bonds {
+                        if !path.contains(&w) {
+                            path.push(w);
+                            walk(at, a, w, path, out);
+                            path.pop();
+                        }
+                    }
+                }
+                let mut rings = Vec::new();
+                walk(at, a, b, &mut vec![a, b], &mut rings);
+                for r in rings {
+                    for k in 0..5 {
+                        let (x, y) = (r[k], r[(k + 1) % 5]);
+                        taut_bond.insert((x.min(y), x.max(y)));
+                    }
+                }
+            }
+        }
+        if taut_bond.len() > before {
+            continue 'outer;
+        }
+    }
+    break;
     }
     // an unmerged d=3 N-N pair is only safe if neither end ends up in a group: otherwise C merges them or pulls the
     // other end in (fused azole + ring NH/N)
