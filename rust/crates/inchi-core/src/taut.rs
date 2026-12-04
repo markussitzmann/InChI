@@ -861,3 +861,63 @@ fn tropolone_like(at: &[TAtom], a: usize, b: usize) -> bool {
         && at[b].bonds.iter().all(|&(w, _)| !is_ring_bond(at, b, w))
         && at[a].bonds.iter().any(|&(i1, _)| at[b].bonds.iter().any(|&(i2, _)| i1 != i2 && at[i1].bonds.iter().any(|&(w, _)| w == i2) && is_ring_bond(at, i1, i2)))
 }
+
+#[cfg(test)]
+mod alt_tests {
+    use super::*;
+
+    /// Build atoms from `(z, num_h)` and bonds `(a, b, order)`.
+    fn mol(atoms: &[(u8, i32)], bonds: &[(usize, usize, u8)]) -> Vec<TAtom> {
+        let mut v: Vec<TAtom> = atoms.iter().map(|&(z, h)| TAtom { z, num_h: h, charge: 0, radical: 0, bonds: vec![] }).collect();
+        for &(a, b, k) in bonds {
+            v[a].bonds.push((b, k));
+            v[b].bonds.push((a, k));
+        }
+        v
+    }
+
+    fn ring(n: usize, kekule: &[u8]) -> Vec<(usize, usize, u8)> {
+        (0..n).map(|i| (i, (i + 1) % n, kekule[i])).collect()
+    }
+
+    #[test]
+    fn benzene_all_bonds_alternate() {
+        let at = mol(&[(6, 1); 6], &ring(6, &[2, 1, 2, 1, 2, 1]));
+        let flex = vec![false; 6];
+        let s = alt_bond_set(&at, &flex);
+        assert_eq!(s.len(), 6);
+        // the other Kekule structure gives the same set
+        let at2 = mol(&[(6, 1); 6], &ring(6, &[1, 2, 1, 2, 1, 2]));
+        assert_eq!(alt_bond_set(&at2, &flex), s);
+    }
+
+    #[test]
+    fn cyclohexadiene_is_not_alternating_ring() {
+        // 1,3-cyclohexadiene-like: sp3 carbons break the matching freedom
+        let mut at = mol(&[(6, 1), (6, 1), (6, 1), (6, 1), (6, 2), (6, 2)], &ring(6, &[2, 1, 2, 1, 1, 1]));
+        at[4].num_h = 2;
+        at[5].num_h = 2;
+        let s = alt_bond_set(&at, &vec![false; 6]);
+        assert!(s.is_empty(), "{s:?}");
+    }
+
+    #[test]
+    fn exocyclic_carbonyl_locks_ring_atom() {
+        // 4-pyranone-like carbocycle with exocyclic C=O: the carbonyl carbon is not matched in the ring
+        let mut b = ring(6, &[2, 1, 2, 1, 1, 1]);
+        b.push((4, 6, 2));
+        let at = mol(&[(6, 1), (6, 1), (6, 1), (6, 1), (6, 0), (6, 2), (8, 0)], &b);
+        let s = alt_bond_set(&at, &vec![false; 7]);
+        assert!(!s.contains(&(4, 6)));
+        assert!(!s.contains(&(4, 5)));
+    }
+
+    #[test]
+    fn are_alt_bonds_sequences() {
+        assert!(are_alt_bonds(&[1, 2, 1, 2]));
+        assert!(are_alt_bonds(&[2, 4, 4, 1]));
+        assert!(!are_alt_bonds(&[1, 1, 2]));
+        assert!(!are_alt_bonds(&[3, 1, 2]));
+        assert!(!are_alt_bonds(&[1]));
+    }
+}

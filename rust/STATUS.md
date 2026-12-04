@@ -161,3 +161,6 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
 - 2026-12-04 (27): C=C/C=N bond stereo with a charged member no longer refuses when every charged atom is a saturated onium centre (N+/P+ with only single bonds) and the
   structure has no N/O/S-H donor, no mobile-H group, no net `/p` shift and no betaine (delocalised iminium/amidinium cations lose the bond stereo in C; quats with mobile-H groups move a
   proton, `/p+1`). mcule_20000 18323 (+10), 1 mismatch (#18181); pubchem slice (first 60 MB of Compound_029500001) 9780/9918, inchi.sdf 394, alex_clark 204: 0 new mismatches; `cargo test` green.
+- 2026-12-04 (28, BNS/ring-alternation port, loop iteration 1): `taut::alt_tests` pins the current matching-based `alt_bond_set` / `are_alt_bonds` (benzene in both Kekule forms, sp3-interrupted ring,
+  exocyclic C=O locking a ring atom, bond-kind sequences) so later replacement by a real BNS-style alternation can be checked unit-wise. No behaviour change: mcule_20000 18323 match, 1 mismatch (#18181), `cargo test` green.
+  Next step: model exocyclic double bonds / charged centres in the alternation (refusal 10 guards (a)/(b), STATUS item 19) instead of the two guards.
