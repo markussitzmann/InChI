@@ -191,3 +191,9 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   The hop-merge rule also requires the plain ring N to carry no H. mcule_20000 18337 (+3), 1 mismatch (#18181); pubchem slice 9780, inchi.sdf 394, alex_clark 204 unchanged; `cargo test` green.
   Remaining tautomer refusals: reason 7 (guards on pairs 3-4 bonds apart), 9 (carbon-free rings), 11/12 (hypervalent S), 3 (charges). Next: attack reason 7 with the hop-aware `alt_path`
   (a pair that `alt_path` reaches only through a group hop is a merge, not a guard hit) and print the reason-7 buckets by (d, element pair) to pick the largest.
+- 2026-12-04 (35, BNS/ring-alternation port, iteration 8, negative result): profile of refusal 7 on mcule_20000 (TAUT_DEBUG `GUARD` lines): d=3 N-N 94, d=4 N-O 82, DEFER4 49, d=4 N-N 43, d=4 O-O 21, d=3 N-O 20, d=4 O-N 11.
+  Experiment: merge a skipped d=3/4 N-N pair when one end is in a group and a hop-aware `alt_path` connects it to the other end: mcule_20000 18364 (+27) but 73 mismatches (142 records hit it;
+  right in ~15%: e.g. (donor N-H) + (group of 2, plain N) at d=3 is BAD 39 / OK 7). A hop path therefore exists far more often than C actually merges; C's rule needs the real BNS flow
+  (maximum flow with the group vertex capacities, not any alternating path). Reverted. `inchi-simple` now prints `REC <n>` on stderr under TAUT_DEBUG so per-record debug lines can be attributed.
+  Next: replace the existence test by an actual max-flow: build the BNS graph (atoms + one vertex per group, bond capacities from the bond order, endpoint-group edges) and test whether the added
+  acceptor/donor pair raises the max flow; compare against the SKIPHOP labels (OK/BAD per record) before touching the guards.

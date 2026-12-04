@@ -8,7 +8,13 @@ fn main() {
     let ignore = args.iter().any(|a| a == "--ignore-stereo");
     let data = std::fs::read(path).expect("read input");
     let mut rdr = SdfReader::new(&data);
+    let dbg = std::env::var_os("TAUT_DEBUG").is_some();
+    let mut idx = 0usize;
     loop {
+        if dbg {
+            eprintln!("REC {idx}");
+        }
+        idx += 1;
         let rec = rdr.next_record(Options::default());
         match &rec.molecule {
             None => println!("ERROR {}", rec.err),
