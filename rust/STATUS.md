@@ -220,3 +220,9 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   `find_accessible` does not connect N11 to N2, because its alternating path ends at N3 (same group as N2) and the target must be the very atom; trying `hop` there changed nothing. C's FindAccessibleEndPoints works on the
   BNS with group vertices and tautomeric bonds as flexible, so the next step is to give `find_accessible`/`alt_path` the `taut_bond` set (a taut bond may be single or double) and accept any endpoint of the target's group.
   Then drop the final skipped3 check (+120 matches, 18 mismatches pending this).
+- 2026-12-05 (39, BNS/ring-alternation port, iteration 12): `alt_path`/`connected`/`find_accessible` now know the tautomeric bonds found so far (`taut_bond`): such a bond may be single or double
+  (up and down steps both allowed), and an alternating path that reaches any endpoint of the target's group (not the target atom itself) counts, as in C's BNS where the t-group is a vertex.
+  Used by the 1,3 pass's `find_accessible` only (the pair-stage guards keep the old strict search). mcule_20000 18356 (+13), 1 mismatch (#18181); inchi.sdf 396 (+1); pubchem slice 9780, alex_clark 204 unchanged;
+  `cargo test` green. With the final skipped3 check dropped on top: 18470 but 10 mismatches (was 18): #5130 #5757 #7047 #9936 #10929 #11106 #12825 + 3 more; #979, #8618, #12162, #14894, #15181, #15672, #15867,
+  #16081, #19036 are now right. Next: look at those residual cases with the C trace (they merge a plain =N-/N-H into a group where the 5-ring templates do not fire: probably the 6-ring/7-ring templates or
+  the 1,3 pass over a ring with an exocyclic C=O), then drop the final check.

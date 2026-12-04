@@ -200,7 +200,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             }
             if eps.len() > 1 && n_poss_mobile > 0 && n_donor > 0 && n_acceptor > 0 {
                 // FindAccessibleEndPoints: keep endpoints joined by alternating paths
-                let kept = find_accessible(at, &group, &eps);
+                let kept = find_accessible(at, &group, Some(&taut_bond), &eps);
                 if !kept.is_empty() {
                     if ngroup == 0 || diff > 0 {
                         // every equivalence class becomes (or extends/merges into) one t-group
@@ -265,14 +265,14 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             let mut seen = vec![false; n];
             seen[v1] = true;
             if group[v1] != 0 && group[v2] == 0 && at[v2].z == 7 && at[v2].num_h == 0 && at[v2].bonds.len() == 2 && graph_dist(at, v1, v2) == 2
-                && !alt_path(at, &capv, &group, false, v1, v2, v1, true, &mut used.clone(), &mut seen.clone(), 64)
-                && alt_path(at, &capv, &group, true, v1, v2, v1, true, &mut used, &mut seen, 64)
+                && !alt_path(at, &capv, &group, false, None, v1, v2, v1, true, &mut used.clone(), &mut seen.clone(), 64)
+                && alt_path(at, &capv, &group, true, None, v1, v2, v1, true, &mut used, &mut seen, 64)
             {
                 if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("HOPPAIR {} {}", v1, v2); }
                 pairs.push((v1, v2));
                 continue;
             }
-            if alt_path(at, &capv, &group, false, v1, v2, v1, true, &mut used, &mut seen, 64) {
+            if alt_path(at, &capv, &group, false, None, v1, v2, v1, true, &mut used, &mut seen, 64) {
                 // empirical: directly bonded endpoints (azoles) are merged; pairs up to 4 bonds apart that the
                 // 1,3 rule leaves unmerged are refused (special ring handlers not ported)
                 let maxd: usize = 4;
@@ -463,6 +463,7 @@ fn alt_path(
     capv: &dyn Fn(usize) -> i32,
     grp: &[usize],
     hop: bool,
+    tb: Option<&std::collections::HashSet<(usize, usize)>>,
     start: usize,
     target: usize,
     v: usize,
@@ -479,24 +480,26 @@ fn alt_path(
         if used.contains(&key) {
             continue;
         }
+        let is_tb = tb.map_or(false, |t| t.contains(&key));
         let flow = order as i32 - 1;
+        let (flow_up, flow_dn) = if is_tb { (0, 1) } else { (flow, flow) };
         let cap_of = |x: usize| capv(x) + (x == start) as i32;
         // an endpoint of a tautomeric group gets its capacity from the group vertex of the BNS graph
         let gcap = |x: usize| if hop && grp[x] != 0 { 2 } else { cap_of(x) };
         let ecap = gcap(v).min(gcap(w)).min(2);
         if up {
-            if flow >= ecap || seen[w] {
+            if flow_up >= ecap || seen[w] {
                 continue;
             }
             used.push(key);
             seen[w] = true;
-            let mut r = alt_path(at, capv, grp, hop, start, target, w, false, used, seen, depth - 1);
+            let mut r = alt_path(at, capv, grp, hop, tb, start, target, w, false, used, seen, depth - 1);
             // flow entered group endpoint w: it may leave through any other endpoint of the group
             if !r && hop && grp[w] != 0 {
                 for w2 in 0..at.len() {
                     if w2 != w && grp[w2] == grp[w] && !seen[w2] {
                         seen[w2] = true;
-                        r = alt_path(at, capv, grp, hop, start, target, w2, false, used, seen, depth - 1);
+                        r = alt_path(at, capv, grp, hop, tb, start, target, w2, false, used, seen, depth - 1);
                         seen[w2] = false;
                         if r {
                             break;
@@ -510,10 +513,10 @@ fn alt_path(
                 return true;
             }
         } else {
-            if flow <= 0 {
+            if flow_dn <= 0 {
                 continue;
             }
-            if w == target {
+            if w == target || (tb.is_some() && grp[target] != 0 && grp[w] == grp[target] && w != start) {
                 return true;
             }
             if seen[w] {
@@ -521,7 +524,7 @@ fn alt_path(
             }
             used.push(key);
             seen[w] = true;
-            let r = alt_path(at, capv, grp, hop, start, target, w, true, used, seen, depth - 1);
+            let r = alt_path(at, capv, grp, hop, tb, start, target, w, true, used, seen, depth - 1);
             seen[w] = false;
             used.pop();
             if r {
@@ -533,7 +536,7 @@ fn alt_path(
 }
 
 /// Donor/acceptor connection test of `bExistsAnyAltPath` (either direction).
-fn connected(at: &[TAtom], group: &[usize], a: usize, b: usize) -> bool {
+fn connected(at: &[TAtom], group: &[usize], tb: Option<&std::collections::HashSet<(usize, usize)>>, a: usize, b: usize) -> bool {
     let capv = |i: usize| -> i32 { at[i].bonds.iter().map(|x| x.1 as i32).sum::<i32>() - at[i].bonds.len() as i32 };
     let try_dir = |d: usize, ac: usize| -> bool {
         let donor = group[d] != 0 || endpoint_info(at, d).map_or(false, |e| e.donor);
@@ -544,14 +547,14 @@ fn connected(at: &[TAtom], group: &[usize], a: usize, b: usize) -> bool {
         let mut used = Vec::new();
         let mut seen = vec![false; at.len()];
         seen[d] = true;
-        alt_path(at, &capv, group, false, d, ac, d, true, &mut used, &mut seen, 64)
+        alt_path(at, &capv, group, false, tb, d, ac, d, true, &mut used, &mut seen, 64)
     };
     try_dir(a, b) || try_dir(b, a)
 }
 
 /// `FindAccessibleEndPoints`: returns `(index into eps, equivalence class)` for the endpoints that
 /// are connected to another endpoint by an alternating path.
-fn find_accessible(at: &[TAtom], group: &[usize], eps: &[usize]) -> Vec<(usize, usize)> {
+fn find_accessible(at: &[TAtom], group: &[usize], tb: Option<&std::collections::HashSet<(usize, usize)>>, eps: &[usize]) -> Vec<(usize, usize)> {
     let ne = eps.len();
     let mut equ: Vec<usize> = eps.iter().map(|&e| group[e]).collect();
     // representatives of the existing groups
@@ -568,7 +571,7 @@ fn find_accessible(at: &[TAtom], group: &[usize], eps: &[usize]) -> Vec<(usize, 
     let mut found = 0;
     for i in 0..rep_equ.len() {
         for j in i + 1..rep_equ.len() {
-            if connected(at, group, rep_atom[i], rep_atom[j]) {
+            if connected(at, group, tb, rep_atom[i], rep_atom[j]) {
                 let (lo, hi) = (rep_equ[i].min(rep_equ[j]), rep_equ[i].max(rep_equ[j]));
                 for r in rep_equ.iter_mut() {
                     if *r == hi {
@@ -621,7 +624,7 @@ fn find_accessible(at: &[TAtom], group: &[usize], eps: &[usize]) -> Vec<(usize, 
             if !((rep_equ[i] != rep_equ[j] && (i >= n_diff || j >= n_diff)) || (rep_equ[i] == 0 && rep_equ[j] == 0)) {
                 continue;
             }
-            if !connected(at, group, rep_atom[i], rep_atom[j]) {
+            if !connected(at, group, tb, rep_atom[i], rep_atom[j]) {
                 continue;
             }
             if rep_equ[i] != 0 && rep_equ[j] != 0 {
