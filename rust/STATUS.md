@@ -112,3 +112,6 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   double bonds keeps cis/trans, inchi.sdf #232/#755 `b4-3-`), R-N=C=X (isothiocyanate/carbodiimide: the cumulated atom is the carbon; nitrones drawn N(=O)=C
   keep stereo, mcule #16399 `b19-9-`), and S(=O)=N without any N/O/S-H donor (with a donor C forms a mobile-H group across S, mcule #10081 `(H2,5,6,7)`: not modelled).
   mcule_20000 17433 (+70), pubchem 17672/18000, inchi.sdf 381, mcule 1661/2000, alex_clark 90: 0 new mismatches (#18181 only).
+- 2026-12-04 (16): azo N=N bonds (each N plain =N-, one substituent) get /b stereo like C=N bonds instead of refusing (107 records per 20000 mcule hit this refusal).
+  mcule_20000 17535 (+102), pubchem 17676/18000, inchi.sdf 381, mcule 1670/2000, alex_clark 90: 0 new mismatches (#18181 only).
+  Remaining N-end refusals: N-H / charged N ends (a handful).

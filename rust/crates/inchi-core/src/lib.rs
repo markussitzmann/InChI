@@ -856,9 +856,10 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     if a.bond_stereo[k] == 3 || a.bond_type[k] != 2 {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
-                    // nitrogen ends (oximes, imines, azo) need lone-pair rules: not handled
+                    // N ends must be plain =N- (two bonds, no H, neutral); azo N=N is treated like C=N (the lone pair never counts as a substituent)
                     let n_ok = |x: &InpAtom| x.el_number == 6 || (x.el_number == 7 && x.charge == 0 && x.num_h == 0 && x.valence == 2);
-                    if !n_ok(a) || !n_ok(b) || (a.el_number == 7 && b.el_number == 7) {
+                    if !n_ok(a) || !n_ok(b) {
+                        if std::env::var("ST_DEBUG").is_ok() { eprintln!("NOK {}{} chg={}{} h={}{} v={}{}", a.el_number.min(b.el_number), a.el_number.max(b.el_number), a.charge, b.charge, num_h[ia], num_h[ib], a.valence, b.valence); }
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                     let top = |sv: &Vec<usize>| *sv.iter().max_by_key(|&&o| c.canon_rank[lc(o)]).unwrap();
