@@ -130,3 +130,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   interrupted, C groups differ: #3940 Rust over-merges `(H2,12,13,15)`, #7047 Rust finds `(H2,20,21,23)` where C has no group). Unconditional lift: +170 but 3 new mismatches (#3606, #3940,
   #7047); with both guards +159, none. mcule_20000 17997, pubchem 17699/18000, inchi.sdf 390, mcule 1710/2000, alex_clark 92: 0 new mismatches (#18181 only).
   The real fix is Kekule-independent alternation (BNS-style) of ring systems with exocyclic double bonds.
+- 2026-12-04 (20): a lone B-/C- anion (borate, carbanion) is invisible to the tautomer stage (its charge is not passed to find_groups), so B(OH)2- and carbanion molecules with
+  donors no longer hit refusal 3; C prints no mobile-H group on the borate OH and the charge stays in `/q-1`. mcule_20000 18030 (+33), pubchem 17699/18000, inchi.sdf 390, mcule 1717/2000,
+  alex_clark 92: 0 new mismatches (#18181 only). Refusal 3 now: N+ iminium/pyridinium with conjugated NH donors (94 per 20000: C neutralises by removing the NH proton along the
+  conjugated path, `/p+1`; needs BNS-style charge normalisation), N+/O- non-nitro pairs, P+/S+ with donors.

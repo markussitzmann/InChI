@@ -359,7 +359,8 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 taut::TAtom {
                     z: if nitro[idx[g]] { 0 } else { a.el_number },
                     num_h: num_h[idx[g]],
-                    charge: if nitro[idx[g]] { 0 } else { a.charge },
+                    // a lone B-/C- anion (borate, carbanion) keeps its charge in `/q`; it takes no part in mobile-H groups
+                    charge: if nitro[idx[g]] || (a.charge == -1 && matches!(a.el_number, 5 | 6)) { 0 } else { a.charge },
                     radical: a.radical,
                     bonds: (0..a.valence as usize)
                         .filter(|&k| keep[a.neighbor[k] as usize])
