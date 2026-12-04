@@ -332,8 +332,8 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                         continue;
                     }
                     if std::env::var("TAUT_DEBUG").is_ok() { eprintln!("GUARD d={} z={}{} v1={} v2={}", d, at[v1].z, at[v2].z, v1, v2); }
-                    if d == 3 && at[v1].z == 7 && at[v2].z == 7 {
-                        // 1,4 N-N pair of a ring system left unmerged; checked against the final groups below
+                    if matches!(d, 2 | 3 | 4) && at[v1].z == 7 && at[v2].z == 7 {
+                        // 1,3/1,4/1,5 N-N pair of a ring system left unmerged; checked against the final groups below
                         skipped3.push((v1, v2));
                         continue;
                     }

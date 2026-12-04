@@ -141,3 +141,6 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
 - 2026-12-04 (22): two more d=2 merges, both mirrored from the C results: N-H next to P=S (thiophosphoramides, `(H,9,11)`: mcule #782, #2110, #2494; the N-P(=O) rule now accepts an S
   acceptor) and the O-H/=O pair of a sulfinic acid/sulfinate (`(H,3,4)/p-1`: mcule #98, #756, #1201; S(IV) is no centerpoint for N but is for O pairs). mcule_20000 18152 (+51),
   pubchem 17699/18000, inchi.sdf 391, mcule 1741/2000 (+9), alex_clark 93: 0 new mismatches (#18181 only). Remaining d=2 guards: N-S sulfinamide-like (716, 26 -> few), O-O around P/B.
+- 2026-12-04 (23): the "unmerged unless an end ends in a group" rule for N-N pairs now covers d=2 and d=4 as well as d=3 (24 + 59 guard hits per 20000 mcule): +15 (18167).
+  pubchem 17699/18000, inchi.sdf 391, mcule 1745/2000, alex_clark 93: 0 new mismatches (#18181 only). Same experiment for other pairs: d=3 N-O gives 2 new mismatches
+  (#3297, #9993), d=4 N-O and d=4 O-O give nothing (they refuse again at the final group check or in later passes).
