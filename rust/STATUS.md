@@ -181,3 +181,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   two bonds from a group endpoint that the ordinary path search does not reach is merged into that group when a hop path exists. mcule_20000 #3606 now gives C's `(H,11,13)(H,10,12,14)`.
   mcule_20000 18326 (+1), 1 mismatch (#18181); pubchem slice 9780, inchi.sdf 394, alex_clark 204: unchanged; `cargo test` green.
   Next: with `hop` available, retry removing the `near_ring_n` guard (refusal 10): lift it when the hop-aware path search explains the near N, and check #3940/#7047 stay unsupported or correct.
+- 2026-12-04 (33, BNS/ring-alternation port, iteration 6): the `near_ring_n` guard of refusal 10 (plain ring N two bonds from a group endpoint; it was a stand-in for the missing group-hop path) is removed now that
+  the t-group hop merge (iteration 5) covers mcule #3606. mcule_20000 18334 (+8), 1 mismatch (#18181); pubchem slice 9780, inchi.sdf 394, alex_clark 204 unchanged; `cargo test` green.
+  Refusal 10 now only fires for a donor/acceptor 6-ring with an exocyclic C=C on one of its own atoms (#3940, #7047 family).
+  Next: model that case: alternation of a ring with an exocyclic C=C (the exocyclic double bond locks its ring carbon), so refusal 10 can be replaced by an `alt_bond_set` ring test.

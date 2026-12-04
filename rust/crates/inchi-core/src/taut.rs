@@ -396,13 +396,10 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
     if s4n && (group.iter().any(|&g| g != 0) || (0..n).any(|i| endpoint_info(at, i).map_or(false, |e| e.donor))) {
         return Err(NeedsBns(11));
     }
-    // a plain ring N (not in a group) two bonds from a group endpoint: C merges it via an alternating path we do not find (mcule #3606)
-    let near_ring_n = (0..n).any(|v| at[v].z == 7 && group[v] == 0 && at[v].bonds.len() == 2 && (0..n).any(|u| group[u] != 0 && graph_dist(at, u, v) == 2));
-    // exocyclic C=C on a ring carbon: ring alternation is interrupted, C's groups differ (mcule #3940, #7047)
     let exo_cc_at = |u: usize| at[u].z == 6 && at[u].bonds.iter().any(|&(w, k)| k == 2 && at[w].z == 6 && !is_ring_bond(at, u, w) && at[u].bonds.iter().any(|&(x, _)| is_ring_bond(at, u, x)));
-    // refusal 10 applies to a donor/acceptor ring that C may merge: near a plain ring N, or interrupted by an exocyclic C=C on one of its own atoms
+    // refusal 10: a donor/acceptor ring whose alternation is interrupted by an exocyclic C=C on one of its own atoms
     let da_rings = if group.iter().any(|&g| g != 0) { donor_acceptor_rings(at) } else { Vec::new() };
-    let refuse10 = !da_rings.is_empty() && (near_ring_n || da_rings.iter().any(|r| r.iter().any(|&u| exo_cc_at(u))));
+    let refuse10 = !da_rings.is_empty() && da_rings.iter().any(|r| r.iter().any(|&u| exo_cc_at(u)));
     if refuse10 {
         return Err(NeedsBns(10)); // ring with NH and =N- plus an exocyclic donor: ring-wide alternation not modelled
     }
