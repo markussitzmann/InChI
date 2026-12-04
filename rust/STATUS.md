@@ -120,3 +120,8 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   incomplete next to it (mcule #10645: C `(H,13,14,15)`, Rust `(H,13,15)` plus a kept `b14-7-`); a distance-based variant gained nothing (an endpoint is almost always nearby).
   mcule_20000 17765 (+230), pubchem 17679/18000, inchi.sdf 387, mcule 1688/2000, alex_clark 91: 0 new mismatches (#18181 only).
   Real fix for #10645: the 1,5 hydrazone-N / ring-NH grouping (fused indole-like ring with two hydrazone N).
+- 2026-12-04 (18): C=C/C=N stereo in molecules whose canonical symmetry info is unavailable (`c.symm.len() != m`, i.e. tautomeric molecules) no longer refuses when one end has
+  constitutionally equivalent substituents: the bond is skipped (`sym_ends`) as in the non-tautomeric path, using the bare-graph orbits. In tautomeric molecules the equivalent
+  substituents joined by a ring still refuse (cyclohexylidene acetic acid: C finds the arms diastereotopic through the 4-substituent, pubchem #5169 `b10-9-`); applying that refusal
+  to non-tautomeric molecules cost 71 matches, so it is limited to them. Mismatch #785 (mcule: Rust (H,7,8) amidine group across an exocyclic C=C, C keeps NH) was hidden by the
+  old refusal and is not hit any more. mcule_20000 17838 (+73), pubchem 17699/18000 (+20), inchi.sdf 387, mcule 1696/2000, alex_clark 92: 0 new mismatches (#18181 only).

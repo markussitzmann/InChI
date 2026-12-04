@@ -834,10 +834,15 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     }
                     let lc = |o: usize| local[&newidx[o]];
                     let distinct = |sv: &Vec<usize>| sv.len() == 1 || st_symm[lc(sv[0])] != st_symm[lc(sv[1])];
-                    if st_symm.len() != m || (c.symm.len() != m && !(distinct(&sa) && distinct(&sb))) {
+                    if st_symm.len() != m {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                     if !(distinct(&sa) && distinct(&sb)) {
+                        // equivalent substituents joined by a ring (cyclohexylidene with a 4-substituent): C finds them diastereotopic
+                        let ring_eq = |sv: &Vec<usize>, l: usize| sv.len() == 2 && st_symm[lc(sv[0])] == st_symm[lc(sv[1])] && ring_through(&cadj, l, lc(sv[0]), lc(sv[1]));
+                        if !tgroups.is_empty() && (ring_eq(&sa, li) || ring_eq(&sb, lj)) {
+                            { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO ring-equiv {}", line!()); } return Err(Unsupported::Stereo) };
+                        }
                         sym_ends += 1; // not stereogenic by constitution, unless other stereo breaks the tie
                         // rigid polycycles can make the symmetric branches diastereotopic (C then keeps the bond)
                         if polycyclic_at(&cadj, li) || polycyclic_at(&cadj, lj) {
