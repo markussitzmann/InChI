@@ -72,3 +72,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   (C then merges donor and S=N acceptor across the S, e.g. mcule_20000 #5724 `(H,12,13)`); without donors C prints no group and Rust now
   prints the plain structure. +3 matches per 20000 mcule (16294), 1 mismatch (#18181); pubchem 7855/8000, inchi.sdf 362, 0 mismatches.
   Remaining reason 12 (S-H hypervalent sulfur, 8/20000): C keeps the H on S, e.g. `23H` and `(H,13,15,16)` groups, not understood.
+- 2026-12-04 (6): refusal 3 (charged atoms, mostly N-alkyl azolium / aromatic N+ cations) is skipped when the structure has no negative charge and no
+  H-donor endpoint: no mobile-H group can form then (C prints none, e.g. mcule_20000 #129, #344, #1381 partly). +91 matches per 20000 mcule (16385),
+  +2 inchi.sdf (364), pubchem 7855/8000 and 9811/10000 (8000-18000), alex_clark/organometallic corpora 0 mismatches; only mismatch #18181.
+  Remaining refusal 3: charged structures with an H donor (cation + NH/OH) or an anion; they need C's charge/proton normalisation.

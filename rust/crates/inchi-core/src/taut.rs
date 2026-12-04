@@ -98,6 +98,10 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
     if !any_candidate {
         return Ok(Vec::new());
     }
+    // no negative charge and no H donor anywhere: no mobile-H group can form, whatever the cations look like
+    if !at.iter().any(|x| x.charge < 0) && !(0..n).any(|i| endpoint_info(at, i).map_or(false, |e| e.donor)) {
+        return Ok(Vec::new());
+    }
     for a in at {
         let has_neg = at.iter().any(|x| x.charge < 0);
         let betaine_ion = has_neg && (a.z == 7 && a.charge == 1 && a.num_h == 0 && a.bonds.len() == 4) || (matches!(a.z, 8 | 16) && a.charge == -1 && a.bonds.len() == 1 && a.num_h == 0);
