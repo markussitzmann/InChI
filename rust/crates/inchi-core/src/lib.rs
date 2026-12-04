@@ -156,13 +156,15 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             let ni = charged[0];
             let a = &atoms_in[ni];
             let quat = a.el_number == 7 && a.valence == 4 && (0..4).all(|k| a.bond_type[k] == 1 && atoms_in[a.neighbor[k] as usize].el_number == 6);
-            let acid = (0..atoms_in.len()).find(|&o| {
+            let acid_ok = |o: usize| {
                 let b = &atoms_in[o];
                 b.el_number == 8 && b.charge == 0 && b.valence == 1 && b.num_h == 1 && b.bond_type[0] == 1 && {
                     let c = &atoms_in[b.neighbor[0] as usize];
                     c.charge == 0 && (0..c.valence as usize).any(|k| c.bond_type[k] == 2 && (matches!(atoms_in[c.neighbor[k] as usize].el_number, 8 | 16) || (c.el_number == 6 && atoms_in[c.neighbor[k] as usize].el_number == 6)))
                 }
-            });
+            };
+            let acids: Vec<usize> = (0..atoms_in.len()).filter(|&o| acid_ok(o)).collect();
+            let acid = if acids.len() == 1 { Some(acids[0]) } else { None };
             if let (true, Some(o)) = (quat, acid) {
                 owned[o].num_h -= 1;
                 owned[o].charge = -1;

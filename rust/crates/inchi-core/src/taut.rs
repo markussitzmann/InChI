@@ -725,6 +725,11 @@ fn pyridinol_core(at: &[TAtom], n: usize, o: usize, p: usize, x: u8, flex: &[boo
         if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("KSEQ n={} o={} p={} {:?}", n, o, p, kseq); }
         if !are_alt_bonds(&kseq) {
             alt_fail += 1;
+            // a saturated carbon or an O/S in the ring: no resonance through this side
+            let broken = |k: usize| (at[k].z == 6 && !at[k].bonds.iter().any(|b| b.1 == 2)) || matches!(at[k].z, 8 | 16);
+            if broken(a) || broken(c) {
+                return false;
+            }
         }
     }
     let fused = |x: usize| at[x].bonds.iter().filter(|&&(w, _)| is_ring_bond(at, x, w)).count() >= 3;
