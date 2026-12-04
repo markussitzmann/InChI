@@ -260,7 +260,15 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             let mut used: Vec<(usize, usize)> = Vec::new();
             let mut seen = vec![false; n];
             seen[v1] = true;
-            if alt_path(at, &capv, v1, v2, v1, true, &mut used, &mut seen, 64) {
+            if group[v1] != 0 && group[v2] == 0 && at[v2].z == 7 && at[v2].bonds.len() == 2 && graph_dist(at, v1, v2) == 2
+                && !alt_path(at, &capv, &group, false, v1, v2, v1, true, &mut used.clone(), &mut seen.clone(), 64)
+                && alt_path(at, &capv, &group, true, v1, v2, v1, true, &mut used, &mut seen, 64)
+            {
+                if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("HOPPAIR {} {}", v1, v2); }
+                pairs.push((v1, v2));
+                continue;
+            }
+            if alt_path(at, &capv, &group, false, v1, v2, v1, true, &mut used, &mut seen, 64) {
                 // empirical: directly bonded endpoints (azoles) are merged; pairs up to 4 bonds apart that the
                 // 1,3 rule leaves unmerged are refused (special ring handlers not ported)
                 let maxd: usize = 4;
@@ -423,6 +431,8 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
 fn alt_path(
     at: &[TAtom],
     capv: &dyn Fn(usize) -> i32,
+    grp: &[usize],
+    hop: bool,
     start: usize,
     target: usize,
     v: usize,
@@ -441,14 +451,29 @@ fn alt_path(
         }
         let flow = order as i32 - 1;
         let cap_of = |x: usize| capv(x) + (x == start) as i32;
-        let ecap = cap_of(v).min(cap_of(w)).min(2);
+        // an endpoint of a tautomeric group gets its capacity from the group vertex of the BNS graph
+        let gcap = |x: usize| if hop && grp[x] != 0 { 2 } else { cap_of(x) };
+        let ecap = gcap(v).min(gcap(w)).min(2);
         if up {
             if flow >= ecap || seen[w] {
                 continue;
             }
             used.push(key);
             seen[w] = true;
-            let r = alt_path(at, capv, start, target, w, false, used, seen, depth - 1);
+            let mut r = alt_path(at, capv, grp, hop, start, target, w, false, used, seen, depth - 1);
+            // flow entered group endpoint w: it may leave through any other endpoint of the group
+            if !r && hop && grp[w] != 0 {
+                for w2 in 0..at.len() {
+                    if w2 != w && grp[w2] == grp[w] && !seen[w2] {
+                        seen[w2] = true;
+                        r = alt_path(at, capv, grp, hop, start, target, w2, false, used, seen, depth - 1);
+                        seen[w2] = false;
+                        if r {
+                            break;
+                        }
+                    }
+                }
+            }
             seen[w] = false;
             used.pop();
             if r {
@@ -466,7 +491,7 @@ fn alt_path(
             }
             used.push(key);
             seen[w] = true;
-            let r = alt_path(at, capv, start, target, w, true, used, seen, depth - 1);
+            let r = alt_path(at, capv, grp, hop, start, target, w, true, used, seen, depth - 1);
             seen[w] = false;
             used.pop();
             if r {
@@ -489,7 +514,7 @@ fn connected(at: &[TAtom], group: &[usize], a: usize, b: usize) -> bool {
         let mut used = Vec::new();
         let mut seen = vec![false; at.len()];
         seen[d] = true;
-        alt_path(at, &capv, d, ac, d, true, &mut used, &mut seen, 64)
+        alt_path(at, &capv, group, false, d, ac, d, true, &mut used, &mut seen, 64)
     };
     try_dir(a, b) || try_dir(b, a)
 }

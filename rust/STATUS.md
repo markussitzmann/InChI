@@ -176,3 +176,8 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   in C's BNS the t-group is a vertex and the flow can enter an endpoint of one group and leave through another endpoint. Experiment: letting `alt_path` hop to the other endpoints of the group of a reached endpoint
   (after a decrease step): mcule_20000 18242 (-83 matches, 0 new mismatches): the extra paths hit existing refusal guards (they only trigger "unmerged pair" refusals, the merge side does not use them). Reverted.
   Next: make the pair-merge side consume group-hop paths (merge the hop's endpoints and the target into one group) before enabling the hop, and test on #3606/#3940/#7047 first.
+- 2026-12-04 (32, BNS/ring-alternation port, iteration 5): `alt_path` gets a BNS-style t-group vertex (`hop` flag): an increase step into an endpoint of a tautomeric group takes its capacity from the group
+  (not from the bond orders), and the flow may leave through any other endpoint of that group (continuing with a decrease step). Used only by the new merge rule: a plain ring `=N-` (no group, valence 2)
+  two bonds from a group endpoint that the ordinary path search does not reach is merged into that group when a hop path exists. mcule_20000 #3606 now gives C's `(H,11,13)(H,10,12,14)`.
+  mcule_20000 18326 (+1), 1 mismatch (#18181); pubchem slice 9780, inchi.sdf 394, alex_clark 204: unchanged; `cargo test` green.
+  Next: with `hop` available, retry removing the `near_ring_n` guard (refusal 10): lift it when the hop-aware path search explains the near N, and check #3940/#7047 stay unsupported or correct.
