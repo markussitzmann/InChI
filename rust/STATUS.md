@@ -76,3 +76,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   H-donor endpoint: no mobile-H group can form then (C prints none, e.g. mcule_20000 #129, #344, #1381 partly). +91 matches per 20000 mcule (16385),
   +2 inchi.sdf (364), pubchem 7855/8000 and 9811/10000 (8000-18000), alex_clark/organometallic corpora 0 mismatches; only mismatch #18181.
   Remaining refusal 3: charged structures with an H donor (cation + NH/OH) or an anion; they need C's charge/proton normalisation.
+- 2026-12-04 (7): lone S+ / O+ cation without H (thiazolium-type S+, oxonium) and no other charge keeps its charge (`/q+1`) instead of refusing.
+  +18 per 20000 mcule (16403), 1 mismatch (#18181); pubchem 7855/8000 and 9811/10000, inchi.sdf 364, 0 mismatches.
+  Remaining Charge refusals (423 -> ~405 per 20000 mcule): N+/O- pairs that are no nitro/N-oxide (diazonium enolates, nitrones: 69), B- (56),
+  lone O- (30), O+ with N donors (22), salts with metals (Na+/K+ with O-: 27), N- (16), N-/N+ pairs (14).
