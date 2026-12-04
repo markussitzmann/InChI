@@ -165,6 +165,27 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             };
             let acids: Vec<usize> = (0..atoms_in.len()).filter(|&o| acid_ok(o)).collect();
             let acid = if acids.len() == 1 { Some(acids[0]) } else { None };
+            // quaternary ammonium with an amide N-H (C(=O)N-H) or with several acids: C merges the groups and
+            // moves a proton (`(H-,..)/p+1`); not reproduced, so refuse instead of printing `/q+1`
+            let nh = |x: &InpAtom| x.num_h as usize + (0..x.valence as usize).filter(|&k| atoms_in[x.neighbor[k] as usize].el_number == 1).count();
+            let heavy = |x: &InpAtom| (0..x.valence as usize).filter(|&k| atoms_in[x.neighbor[k] as usize].el_number != 1).count();
+            let carbonyl_c = |c: &InpAtom| c.el_number == 6 && (0..c.valence as usize).any(|j| c.bond_type[j] == 2 && matches!(atoms_in[c.neighbor[j] as usize].el_number, 8 | 16));
+            // primary amide C(=O)NH2 (explicit H atoms counted)
+            let amide_nh = (0..atoms_in.len()).any(|i| {
+                let n = &atoms_in[i];
+                n.el_number == 7 && n.charge == 0 && nh(n) >= 2 && heavy(n) == 1 && (0..n.valence as usize).any(|k| atoms_in[n.neighbor[k] as usize].el_number != 1 && carbonyl_c(&atoms_in[n.neighbor[k] as usize]))
+            });
+            // several acid-type O-H groups (explicit H atoms counted)
+            let n_acid_oh = (0..atoms_in.len()).filter(|&o| {
+                let b = &atoms_in[o];
+                b.el_number == 8 && b.charge == 0 && nh(b) == 1 && heavy(b) == 1 && b.bond_type[..b.valence as usize].iter().all(|&t| t == 1) && {
+                    let c = &atoms_in[(0..b.valence as usize).map(|k| b.neighbor[k] as usize).find(|&w| atoms_in[w].el_number != 1).unwrap()];
+                    c.charge == 0 && (0..c.valence as usize).any(|k| c.bond_type[k] == 2 && (matches!(atoms_in[c.neighbor[k] as usize].el_number, 8 | 16) || (c.el_number == 6 && atoms_in[c.neighbor[k] as usize].el_number == 6)))
+                }
+            }).count();
+            if quat && (n_acid_oh > 1 || (n_acid_oh == 0 && amide_nh)) {
+                return Err(Unsupported::Charge);
+            }
             if let (true, Some(o)) = (quat, acid) {
                 owned[o].num_h -= 1;
                 owned[o].charge = -1;

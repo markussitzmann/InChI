@@ -57,3 +57,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   sulfamic/selenous acid, acid salts of organics) go through the 1,3 pass. +7/+8 per 2000 mcule, +4 inchi.sdf; mcule_20000 records 6000-20000
   have 3 mismatches, identical with and without this change: #8262 (`t4-,5?,7?` vs Rust `t4?,5-`: stereo parity/`?` assignment on a
   cyclopentane with CN/CONH2 quaternary centre), #14801 (quaternary ammonium + amide: C gives `/p+1` with `(H-,6,8)`, Rust `/q+1`), #18181 (known).
+- 2026-12-04 (2): quaternary ammonium + primary amide C(=O)NH2 (no acid OH) or + several acid-type OH groups now refuses (`Charge`):
+  C emits `(H-,..)/p+1` with a merged group (e.g. mcule_20000 #14801, pubchem-subset #115), Rust printed `/q+1`. Explicit-H atoms are counted.
+  Full mcule_20000: 16279 match / 3719 unsupported / 2 mismatch (#8262 stereo `?` parity, #18181 numbering tie-break); pubchem 1950/2000, inchi.sdf 362.
+  Next building block for those cases: C's rule that a quat N+ takes the proton from the amide/acid group set and merges it into one `(H-,..)` group.
