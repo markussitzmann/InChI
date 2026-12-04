@@ -204,3 +204,11 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   wrong ones: the SKIPHOP over-merge came from not requiring a template (ring size + `bIsCenterPointStrict` centrepoints + `are_alt_bonds`). The 6-ring (1,5) and 5-ring (1,2) handlers cover ~all of it.
   Next: port `nGet15TautIn6MembAltRing` + `nGet12TautIn5MembAltRing` (read the C first, gated on "1,3 pass made no change" as the C does; `are_alt_bonds`/`alt_bond_set` exist), then merge a skipped d=3/4 pair
   only if a template reports it. Use `/tmp/.../rows.txt`-style OK/BAD labels: per-record merge lists from the trace give the exact C endpoint sets to compare with.
+- 2026-12-05 (37, BNS/ring-alternation port, iteration 10, evidence, no code change): read `ichitaut.c`: the "6-member ring" template (line ~5850, `nGet15TautIn6MembAltRing`) is the 4-pyridinol rule (already ported as
+  `pyridinol_pair`); the "5-member ring" template (~5920, `nGet12TautIn5MembAltRing`) is the pyrazole/azole N-N rule (Rust: `mergd`, d<=1), both gated by valence-2 ring atoms of the same ring system,
+  endpoint valence 3, bond single/TAUTOM/ALT and `1 == nMobile + nMobile2` when neither atom is an endpoint yet. They explain adjacent N-N merges, not the d=3/4 pairs.
+  Experiment: accept an unmerged d=2..4 N-N pair even when an end is in a group (drop the final skipped3 check): mcule_20000 18457 (+120 matches) but 18 mismatches (202 supported records hit it, 17 BAD;
+  right in 92%). The BAD ones (#979 #5130 #5757 #7047 #8618 #9936 #10929 #11106 #12162 #12825 #14894 #15181 #15672 #15867 #16081 #17356 #19036) are all cases where C merges a plain =N-/N-H into a group
+  or two groups ((H2,11,13,14,16), (H,11,12,15), (H2,7,8,9) ...); pair features (d, H counts, group sizes, ring membership) do not separate them from the 185 right ones.
+  Not committed (rule: 0 new mismatches). Next: use `scripts/build_c_trace.sh` on the 17 BAD records to see which template registers the merged endpoints (probably `nGet15TautInAltPath` or the 1,3 pass via
+  C's different bond marking), then port that template and merge only what it reports.
