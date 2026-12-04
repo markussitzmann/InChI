@@ -105,3 +105,6 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   (`?` tetra entries appear only when other tetrahedral stereo exists; ~270 records per 20000 mcule hit this). mcule_20000 17307 (+317), 1 mismatch (#18181);
   pubchem 17668/18000, inchi.sdf 370: 0 mismatches. Tried and rejected: skipping the d=2 N-O (42 mismatches), d=2 O-O (27) guards; d=4 / d=3 N-O guards give no gain.
   Remaining `?` refusals: bond stereo + defined tetra stereo + undefined centre, cage bridgeheads (`undef_uncertain`), imines.
+- 2026-12-04 (14): C=C stereo with an NH2 substituent on the sp2 carbon refuses only when tetrahedral stereo exists (inchi.sdf #1666 has a wedge centre; C `b5-4-`, Rust `+`);
+  without tetra stereo +56 per 20000 mcule (17363). CH=NH imines (one substituent + H on the carbon end) also get a `b..?` entry when other stereo exists
+  (inchi.sdf #1915: C `b5-3-,6-2-,7-1?`). pubchem 17669/18000, inchi.sdf 374, mcule 1649/2000, alex_clark 89: 0 new mismatches (#18181 only).

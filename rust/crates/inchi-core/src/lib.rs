@@ -787,6 +787,12 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         if other_atom.el_number != 6 && !tgroups.iter().any(|t| t.endpoints.contains(&n_loc)) {
                             { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) }; // N=NH, lone-pair rules
                         }
+                        let c_atom = if sa.is_empty() { ib } else { ia };
+                        if other.len() == 1 && other_atom.el_number == 6 && num_h[c_atom] >= 1 && !tgroups.iter().any(|t| t.endpoints.contains(&n_loc)) {
+                            // CH=NH: the H counts as the second substituent
+                            let (r1, r2) = (c.canon_rank[n_loc], c.canon_rank[c_loc]);
+                            imine_bonds.push((r1.max(r2), r1.min(r2)));
+                        }
                         if other.len() == 2 && !tgroups.iter().any(|t| t.endpoints.contains(&n_loc)) {
                             if st_symm.len() != m {
                                 { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
@@ -826,9 +832,9 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                     // enamine-type substituents (N-H on the sp2 carbon): C's parity differs, not understood
-                    // primary amines on the sp2 carbon always refuse; a mobile-H endpoint refuses only if it has symmetry mates (C's tie-break between equivalent numberings is not reproduced)
+                    // primary amines on the sp2 carbon refuse next to tetrahedral stereo (inchi.sdf #1666); a mobile-H endpoint refuses only if it has symmetry mates (C's tie-break between equivalent numberings is not reproduced)
                     let ep_has_mates = tgroups.iter().any(|t| t.endpoints.iter().any(|&e| (0..m).filter(|&x| st_symm[x] == st_symm[e]).count() > 1));
-                    if sa.iter().chain(sb.iter()).any(|&o| atoms_in[o].el_number == 7 && num_h[o] > 0 && (num_h[o] > 1 || (ep_has_mates && tgroups.iter().any(|t| t.endpoints.contains(&local[&newidx[o]]))))) {
+                    if sa.iter().chain(sb.iter()).any(|&o| atoms_in[o].el_number == 7 && num_h[o] > 0 && ((num_h[o] > 1 && !stereo.is_empty()) || (ep_has_mates && tgroups.iter().any(|t| t.endpoints.contains(&local[&newidx[o]]))))) {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                     if a.bond_stereo[k] == 3 || a.bond_type[k] != 2 {
