@@ -87,3 +87,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   endpoint has symmetry mates (mcule_20000 #19178: C picks the other equivalent numbering, same tie-break problem as #18181). +201 per 20000 mcule
   (16629, 1 mismatch #18181), pubchem 17668/18000, inchi.sdf 365, 0 mismatches.
   Stereo refusal sites now (per 20000 mcule, before): 777 `=NH` imines 335, 863 `?`-uncertain 329, 791 symmetric/no-symm 169, 814 N-end lone pairs 107, 771 C=N lone-pair 102.
+- 2026-12-04 (10): `=NH` imines (no substituent on N) no longer refuse stereo: with implicit H and no other stereo in the molecule C prints no layer for the bond;
+  with other stereo C appends `b..?` for it (mcule #949, #970, #3403 ...), so that case refuses. Explicit H on the imine N (C derives a defined parity, e.g. pubchem
+  isoindolin-imines `b18-17+`) and charged/proton-transferred structures also refuse. +277 per 20000 mcule (16905), inchi.sdf 369, pubchem 17668/18000, 0 new mismatches
+  (#18181 only). Next: emit `?` bond entries for undefined imines when other stereo exists, and derive the parity from explicit H.

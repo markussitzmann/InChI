@@ -480,6 +480,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         let mut undefined_centre = false;
         let mut undef_ranks: Vec<u16> = Vec::new();
         let mut undef_uncertain = false;
+        let mut imine_seen = false;
         let mut ring_pair_ranks: Vec<u16> = Vec::new();
         let mut ring_pair_locals: Vec<(u16, usize)> = Vec::new();
         let mut bstereo: Vec<(u16, u16, i8)> = Vec::new();
@@ -774,7 +775,15 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         continue;
                     };
                     if (sa.is_empty() && a.el_number == 7 && !sb.is_empty()) || (sb.is_empty() && b.el_number == 7 && !sa.is_empty()) {
-                        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) }; // =NH imine
+                        {
+                        // explicit H on the imine N gives C a drawn geometry (defined parity); charged structures go through proton normalisation
+                        let nn = if sa.is_empty() { a } else { b };
+                        if (0..nn.valence as usize).any(|q| atoms_in[nn.neighbor[q] as usize].el_number == 1) || p_total != 0 || betaine || atoms_in.iter().any(|x| x.charge != 0) {
+                            { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
+                        }
+                        imine_seen = true;
+                        continue;
+                    } // =NH imine: undefined bond stereo; C lists it as `?` only when other stereo exists (refused below)
                     }
                     if sa.is_empty() || sb.is_empty() {
                         continue; // =CH2, =O ...: no stereo
@@ -859,6 +868,9 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     undefined_centre = true;
                     undef_ranks.extend(keep_r);
                 }
+            }
+            if imine_seen && !(stereo.is_empty() && bstereo.is_empty()) {
+                { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO imine+stereo {}", line!()); } return Err(Unsupported::Stereo) };
             }
             if (undefined_centre || undef_uncertain) && !(stereo.is_empty() && bstereo.is_empty()) {
                 if !bstereo.is_empty() || undef_uncertain || undef_ranks.len() > 4 || stereo.len() > 20 {
