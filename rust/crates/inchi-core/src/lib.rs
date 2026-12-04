@@ -861,6 +861,14 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 // unresolved centres are listed with parity `?`
                 undef_ranks.sort_unstable();
                 undef_ranks.dedup();
+                // an unresolved centre in the same orbit as a defined one: C numbers the defined one first; the mirror
+                // numbering (and its parities) is not reproduced
+                if st_symm.len() == m && undef_ranks.iter().any(|&r| {
+                    let lu = (0..m).find(|&l| c.canon_rank[l] == r);
+                    lu.map_or(false, |lu| rank_orbit.iter().any(|&(_, o)| o == st_symm[lu] as usize))
+                }) {
+                    { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO undef-in-defined-orbit {}", line!()); } return Err(Unsupported::Stereo) };
+                }
                 for &r in &undef_ranks {
                     stereo.push((r, 3));
                 }

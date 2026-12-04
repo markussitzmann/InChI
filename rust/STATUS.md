@@ -61,3 +61,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   C emits `(H-,..)/p+1` with a merged group (e.g. mcule_20000 #14801, pubchem-subset #115), Rust printed `/q+1`. Explicit-H atoms are counted.
   Full mcule_20000: 16279 match / 3719 unsupported / 2 mismatch (#8262 stereo `?` parity, #18181 numbering tie-break); pubchem 1950/2000, inchi.sdf 362.
   Next building block for those cases: C's rule that a quat N+ takes the proton from the amide/acid group set and merges it into one `(H-,..)` group.
+- 2026-12-04 (3): an unresolved (`?`) centre in the same symmetry orbit as a defined centre now refuses (`Stereo`): C numbers the defined one first
+  (mcule_20000 #8262: C `t4-,5?,7?`, Rust `t4?,5-`); the mirror numbering needs the parities recomputed under the automorphism. Costs 1 match
+  per 20000. Full mcule_20000: 16278 match / 3721 unsupported / 1 mismatch (#18181); pubchem 1950, inchi.sdf 362 unchanged.
+  Proper fix: after canonical numbering, pick among automorphic numberings the one minimising the stereo layer (defined `-` before `?`).
