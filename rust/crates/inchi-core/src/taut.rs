@@ -260,7 +260,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             let mut used: Vec<(usize, usize)> = Vec::new();
             let mut seen = vec![false; n];
             seen[v1] = true;
-            if group[v1] != 0 && group[v2] == 0 && at[v2].z == 7 && at[v2].bonds.len() == 2 && graph_dist(at, v1, v2) == 2
+            if group[v1] != 0 && group[v2] == 0 && at[v2].z == 7 && at[v2].num_h == 0 && at[v2].bonds.len() == 2 && graph_dist(at, v1, v2) == 2
                 && !alt_path(at, &capv, &group, false, v1, v2, v1, true, &mut used.clone(), &mut seen.clone(), 64)
                 && alt_path(at, &capv, &group, true, v1, v2, v1, true, &mut used, &mut seen, 64)
             {
@@ -285,7 +285,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                     continue;
                 }
                 let sp2_mid = d == 2
-                    && at[v1].bonds.iter().any(|&(m, _)| m != v2 && at[m].bonds.iter().any(|&(w, _)| w == v2) && at[m].z == 6 && at[m].bonds.iter().any(|&(_, o)| o > 1));
+                    && at[v1].bonds.iter().any(|&(m, _)| m != v2 && at[m].bonds.iter().any(|&(w, _)| w == v2) && at[m].z == 6 && at[m].bonds.iter().any(|&(x, o)| o > 1 && (x == v1 || x == v2 || at[x].z != 6 || is_ring_bond(at, m, x))));
                 let skipped_s = d == 2
                     && ((at[v1].z == 7 && at[v1].bonds.len() > 1) || (at[v2].z == 7 && at[v2].bonds.len() > 1))
                     && at[v1].bonds.iter().any(|&(m, _)| m != v2 && at[m].z == 16 && at[m].bonds.iter().any(|&(w, _)| w == v2));
@@ -395,13 +395,6 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
     }
     if s4n && (group.iter().any(|&g| g != 0) || (0..n).any(|i| endpoint_info(at, i).map_or(false, |e| e.donor))) {
         return Err(NeedsBns(11));
-    }
-    let exo_cc_at = |u: usize| at[u].z == 6 && at[u].bonds.iter().any(|&(w, k)| k == 2 && at[w].z == 6 && !is_ring_bond(at, u, w) && at[u].bonds.iter().any(|&(x, _)| is_ring_bond(at, u, x)));
-    // refusal 10: a donor/acceptor ring whose alternation is interrupted by an exocyclic C=C on one of its own atoms
-    let da_rings = if group.iter().any(|&g| g != 0) { donor_acceptor_rings(at) } else { Vec::new() };
-    let refuse10 = !da_rings.is_empty() && da_rings.iter().any(|r| r.iter().any(|&u| exo_cc_at(u)));
-    if refuse10 {
-        return Err(NeedsBns(10)); // ring with NH and =N- plus an exocyclic donor: ring-wide alternation not modelled
     }
     let ring_in_group = (0..n).any(|x| group[x] != 0 && at[x].bonds.iter().any(|&(w, _)| is_ring_bond(at, x, w)));
     if !at.iter().any(|a| a.z == 6) && ring_in_group {
@@ -802,35 +795,6 @@ fn pyridinol_core(at: &[TAtom], n: usize, o: usize, p: usize, x: u8, flex: &[boo
 /// A 6-membered ring holding a ring NH (valence 2, one H) and a ring =N- together with a ring
 /// carbon that carries an exocyclic NH/OH/NH2 (pyrazinone-like): C extends the mobile-H group
 /// over the whole ring through alternating bonds.
-/// 6-rings holding an N-H, a plain =N- and a ring carbon with an exocyclic N/O-H donor (one entry per ring atom set).
-fn donor_acceptor_rings(at: &[TAtom]) -> Vec<Vec<usize>> {
-    fn dfs(at: &[TAtom], start: usize, v: usize, path: &mut Vec<usize>, out: &mut Vec<Vec<usize>>) {
-        if path.len() == 6 {
-            if at[v].bonds.iter().any(|&(w, _)| w == start) {
-                let nh = path.iter().any(|&x| at[x].z == 7 && at[x].num_h == 1 && at[x].bonds.len() == 2);
-                let an = path.iter().any(|&x| at[x].z == 7 && at[x].num_h == 0 && at[x].bonds.len() == 2 && at[x].bonds.iter().any(|b| b.1 == 2));
-                let exo = path.iter().any(|&x| at[x].z == 6 && at[x].bonds.iter().any(|&(w, _)| !path.contains(&w) && matches!(at[w].z, 7 | 8) && at[w].num_h >= 1));
-                if nh && an && exo {
-                    out.push(path.clone());
-                }
-            }
-            return;
-        }
-        for &(w, _) in &at[v].bonds {
-            if w > start && !path.contains(&w) {
-                path.push(w);
-                dfs(at, start, w, path, out);
-                path.pop();
-            }
-        }
-    }
-    let mut out = Vec::new();
-    for st in 0..at.len() {
-        dfs(at, st, st, &mut vec![st], &mut out);
-    }
-    out
-}
-
 fn is_ring_bond(at: &[TAtom], a: usize, b: usize) -> bool {
     let mut seen = vec![false; at.len()];
     seen[a] = true;

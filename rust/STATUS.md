@@ -185,3 +185,9 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   the t-group hop merge (iteration 5) covers mcule #3606. mcule_20000 18334 (+8), 1 mismatch (#18181); pubchem slice 9780, inchi.sdf 394, alex_clark 204 unchanged; `cargo test` green.
   Refusal 10 now only fires for a donor/acceptor 6-ring with an exocyclic C=C on one of its own atoms (#3940, #7047 family).
   Next: model that case: alternation of a ring with an exocyclic C=C (the exocyclic double bond locks its ring carbon), so refusal 10 can be replaced by an `alt_bond_set` ring test.
+- 2026-12-04 (34, BNS/ring-alternation port, iteration 7): refusal 10 (donor/acceptor 6-ring with an exocyclic C=C) is removed. Its two victims were over-merges by the `sp2_mid` d=2 rule, which accepted
+  any carbon middle atom with *some* double bond, including an exocyclic C=C to a third carbon (mcule #3940: N12-C10(=C9)-N13 merged, C keeps `(H,13,15)`; #7047 likewise). `sp2_mid` now ignores a middle-atom
+  double bond that goes to a carbon outside the ring (neither end, not a ring bond). (The strict version, double bond must go to an end, costs 84 mismatches: aromatic Kekule forms need the loose rule.)
+  The hop-merge rule also requires the plain ring N to carry no H. mcule_20000 18337 (+3), 1 mismatch (#18181); pubchem slice 9780, inchi.sdf 394, alex_clark 204 unchanged; `cargo test` green.
+  Remaining tautomer refusals: reason 7 (guards on pairs 3-4 bonds apart), 9 (carbon-free rings), 11/12 (hypervalent S), 3 (charges). Next: attack reason 7 with the hop-aware `alt_path`
+  (a pair that `alt_path` reaches only through a group hop is a merge, not a guard hit) and print the reason-7 buckets by (d, element pair) to pick the largest.
