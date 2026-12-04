@@ -590,9 +590,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 if !ok {
                     { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {} z={} chg={} tg={} symm={} v={} h={}", line!(), a.el_number, a.charge, !tgroups.is_empty(), c.symm.len() == m, v, num_h[idx[g]]); } return Err(Unsupported::Stereo) };
                 }
-                if v == 4 && (0..v).all(|k| keep[a.neighbor[k] as usize]) && polycyclic_at(&cadj, li) {
-                    { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO polyquat {}", line!()); } return Err(Unsupported::Stereo) };
-                }
+                // quaternary centres in polycycles (quinuclidinium, DABCO salts...) use the ordinary parity rules: no extra refusal
                 // neighbours with canonical numbers; symmetric neighbours make the centre non-stereogenic
                 // an explicit H whose bond carries no wedge is treated like an implicit H (its drawn position is ignored)
                 let h_k = (0..v).find(|&k| !keep[a.neighbor[k] as usize]);

@@ -153,3 +153,8 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   (only tetrahedral stereo, wedge bonds or a second symmetric end still refuse; 111 hits per 20000 mcule). Molecules with symmetric mobile-H endpoints still refuse there
   (inchi.sdf #883: symmetric bis-guanidine azine, C numbers `b11-9+` / fixed `8H`, Rust `b10-8+` / `9H`: tie-break between halves by the fixed-H layer).
   mcule_20000 18273 (+57), pubchem 17701/18000, inchi.sdf 393, mcule 1759/2000, alex_clark 94: 0 new mismatches (#18181 only).
+- 2026-12-04 (26): the "quaternary centre in a polycycle" stereo refusal (`polyquat`, 52 hits per 20000 mcule; quinuclidinium/DABCO-type salts) is removed; the ordinary parity rules give C's
+  result. mcule_20000 18313 (+40), pubchem 17724/18000 (+23), inchi.sdf 394, mcule 1761/2000, alex_clark 94: 0 new mismatches (#18181 only); `cargo test` green.
+  Both remaining mismatches seen this session (#18181 mcule, #883 inchi.sdf with symmetric endpoints) are the same family: among automorphic numberings C picks the one with the
+  lower-numbered tautomer group / fixed H first (#18181 `(H,12,15)` + `b13-9+`, Rust `(H,13,16)` + `b12-8+`; #883 `8H` vs `9H`), so the tie-break must run over the whole
+  layer vector (h, then b/t), i.e. canonical search with the groups/stereo in the comparison, not only the connection table.
