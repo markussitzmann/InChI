@@ -171,3 +171,8 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   group endpoints as flex atoms": mcule_20000 18333 (+8) but brings back #3606 (pyrimidinone with exocyclic NH: C moves the H along the longer N8-C9=C15 / N10=C11-C12=O13 conjugated path, which the endpoint-flex
   matching does not see). Not committed. Real fix needs the proton/charge path search of `FindAccessibleEndPoints` over the whole conjugated ring system (BNS with group endpoints as sources/sinks), not a ring-bond matching.
   Next: port that search (alternating path from a donor endpoint to an acceptor endpoint over all conjugated bonds, length-unbounded) as `taut::bns_path` and test it first on the `alt_path` call sites.
+- 2026-12-04 (31, BNS/ring-alternation port, iteration 4, negative result, no code change): `alt_path` already is a depth-64 alternating-path search; a separate `bns_path` is not needed. mcule_20000 #3606 shows what it lacks:
+  C yields `(H,11,13)(H,10,12,14)` (ring =N- N10 joins the carbamate group {12,14}, the lactam group {11,13} stays separate), Rust finds {11,13} and {12,14} but no N12->N10 path (no `ALT` debug line), because
+  in C's BNS the t-group is a vertex and the flow can enter an endpoint of one group and leave through another endpoint. Experiment: letting `alt_path` hop to the other endpoints of the group of a reached endpoint
+  (after a decrease step): mcule_20000 18242 (-83 matches, 0 new mismatches): the extra paths hit existing refusal guards (they only trigger "unmerged pair" refusals, the merge side does not use them). Reverted.
+  Next: make the pair-merge side consume group-hop paths (merge the hop's endpoints and the target into one group) before enabling the hop, and test on #3606/#3940/#7047 first.
