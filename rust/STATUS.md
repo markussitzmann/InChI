@@ -80,3 +80,5 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   +18 per 20000 mcule (16403), 1 mismatch (#18181); pubchem 7855/8000 and 9811/10000, inchi.sdf 364, 0 mismatches.
   Remaining Charge refusals (423 -> ~405 per 20000 mcule): N+/O- pairs that are no nitro/N-oxide (diazonium enolates, nitrones: 69), B- (56),
   lone O- (30), O+ with N donors (22), salts with metals (Na+/K+ with O-: 27), N- (16), N-/N+ pairs (14).
+- 2026-12-04 (8): lone B- / C- anion without H (borates, carbanions) and no other charge keeps its charge (`/q-1`). +25 per 20000 mcule
+  (16428 match, 1 mismatch #18181); pubchem 17666/18000, inchi.sdf 364, alex_clark 88: 0 mismatches.
