@@ -149,3 +149,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   numberings). Unconditional lift: +105 with those two mismatches. Result: mcule_20000 18216 (+49), pubchem 17700/18000, inchi.sdf 393, mcule 1755/2000, alex_clark 94: 0 new mismatches
   (#18181 only). Lifting the NH2-with-tetra-stereo clause gains 1 and re-introduces #1666: kept.
   Open grouping gap: azo-hydrazone `NH-N=N-NH` (1,3 across the azo N pair) in C vs Rust.
+- 2026-12-04 (25): a stereo bond end with constitutionally equivalent substituents (not stereogenic, `sym_ends`) no longer refuses just because other C=C/C=N bond stereo exists
+  (only tetrahedral stereo, wedge bonds or a second symmetric end still refuse; 111 hits per 20000 mcule). Molecules with symmetric mobile-H endpoints still refuse there
+  (inchi.sdf #883: symmetric bis-guanidine azine, C numbers `b11-9+` / fixed `8H`, Rust `b10-8+` / `9H`: tie-break between halves by the fixed-H layer).
+  mcule_20000 18273 (+57), pubchem 17701/18000, inchi.sdf 393, mcule 1759/2000, alex_clark 94: 0 new mismatches (#18181 only).

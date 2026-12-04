@@ -909,7 +909,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             if ep_skipped && !bstereo.is_empty() {
                 { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO ep-skip+bond {}", line!()); } return Err(Unsupported::Stereo) };
             }
-            if sym_ends > 0 && (sym_ends > 1 || !stereo.is_empty() || !bstereo.is_empty() || members.iter().any(|&g| { let x = &atoms_in[idx[g]]; (0..x.valence as usize).any(|k| x.bond_stereo[k] != 0) })) {
+            if sym_ends > 0 && (sym_ends > 1 || !stereo.is_empty() || (!bstereo.is_empty() && tgroups.iter().any(|t| t.endpoints.iter().any(|&e| st_symm.len() == m && (0..m).filter(|&x| st_symm[x] == st_symm[e]).count() > 1))) || members.iter().any(|&g| { let x = &atoms_in[idx[g]]; (0..x.valence as usize).any(|k| x.bond_stereo[k] != 0) })) {
                 { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
             }
             if ring_pair_ranks.len() >= 2 {
