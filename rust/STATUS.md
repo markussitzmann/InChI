@@ -134,3 +134,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   donors no longer hit refusal 3; C prints no mobile-H group on the borate OH and the charge stays in `/q-1`. mcule_20000 18030 (+33), pubchem 17699/18000, inchi.sdf 390, mcule 1717/2000,
   alex_clark 92: 0 new mismatches (#18181 only). Refusal 3 now: N+ iminium/pyridinium with conjugated NH donors (94 per 20000: C neutralises by removing the NH proton along the
   conjugated path, `/p+1`; needs BNS-style charge normalisation), N+/O- non-nitro pairs, P+/S+ with donors.
+- 2026-12-04 (21): phosphonamide/phosphoramide N-H next to P=O: a d=2 pair {N with H, O} around a P centre (N-P single, P=O double) is merged into one group (C: `(H,8,9)` even for
+  N-substituted N, unlike sulfonamides: mcule #1155, #667, #317 ...). The unrestricted version (any N-P-O/N pair) gave +98 but 4 mismatches on P=N compounds (phosphazenes, N between two P:
+  #5219, #5757, #10026, #17930: C merges nothing there), so N must carry H and the O must be =O on the same P. mcule_20000 18101 (+71), pubchem 17699/18000, inchi.sdf 391, mcule 1732/2000,
+  alex_clark 93: 0 new mismatches (#18181 only). Tried and rejected: hiding S+/O+/P+ charges from the tautomer stage (+3..7 matches, 3-6 mismatches).

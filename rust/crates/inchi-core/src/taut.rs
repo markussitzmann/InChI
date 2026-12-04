@@ -315,7 +315,12 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                     })
                 });
                 let azole_exo = azole_exo_f(v1, v2) || azole_exo_f(v2, v1);
-                if d <= mergd || sp2_mid || pyridinol || azole_exo {
+                // N-P(=O): phosphonamides/phosphoramides behave like amides (even N-substituted, unlike sulfonamides)
+                let p_mid = d == 2 && {
+                    let chk = |nn: usize, oo: usize| at[nn].z == 7 && at[nn].num_h >= 1 && at[oo].z == 8 && at[nn].bonds.iter().any(|&(m, k)| k == 1 && at[m].z == 15 && at[m].bonds.iter().any(|&(w, k2)| w == oo && k2 == 2));
+                    chk(v1, v2) || chk(v2, v1)
+                };
+                if d <= mergd || sp2_mid || pyridinol || azole_exo || p_mid {
                     if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("PAIR d={} {} {} pyr={} azo={} sp2={}", d, v1, v2, pyridinol, azole_exo, sp2_mid); }
                     pairs.push((v1, v2));
                 } else if d <= maxd {
