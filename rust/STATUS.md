@@ -95,3 +95,9 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   refusing. Only for a constitutionally stereogenic C end (two substituents in different symmetry classes), not for mobile-H endpoints (amidine NH2 in a `(H2,..)` group
   gets no entry), and not for N=NH (non-carbon other end, lone-pair rules: refused; #13904). Refused when combined with other `?` entries. mcule_20000 16944 (+39), 1 mismatch (#18181);
   pubchem 17668/18000, inchi.sdf 369, alex_clark 89, mcule 1614/2000: 0 mismatches.
+- 2026-12-04 (12): tautomer guard for d=3 N-N pairs (1,4 across ring systems; largest reason-7 bucket, ~150 per 20000 mcule) now leaves the pair unmerged
+  instead of refusing, but only if neither end finishes in a mobile-H group (otherwise C merges the groups or pulls the other end in; 8 mismatches with the weaker
+  "different groups" test: #979/#10929/#12162/#15672 ...). Labelling data (merge vs skip vs C, mcule_20000): skip is right in ~85% of the isolated pairs, merging
+  in ~10% (the pairs that sit between two groups); no simple topology feature (fusion bond, H count, exocyclic) separates them. mcule_20000 16990 (+46),
+  1 mismatch (#18181); pubchem 17668/18000, inchi.sdf 369, alex_clark 89, mcule 1617/2000: 0 mismatches.
+  Tried and rejected this round: lifting the "mobile-H endpoint on the stereo bond atom" guard (147 new mismatches, 0 gains).

@@ -243,6 +243,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
     };
     let mut pairs: Vec<(usize, usize)> = Vec::new();
     let mut skipped4: Vec<(usize, usize)> = Vec::new();
+    let mut skipped3: Vec<(usize, usize)> = Vec::new();
     for v1 in 0..n {
         let d = group[v1] != 0 || endpoint_info(at, v1).map_or(false, |e| e.donor);
         if !d {
@@ -324,6 +325,11 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                         continue;
                     }
                     if std::env::var("TAUT_DEBUG").is_ok() { eprintln!("GUARD d={} z={}{} v1={} v2={}", d, at[v1].z, at[v2].z, v1, v2); }
+                    if d == 3 && at[v1].z == 7 && at[v2].z == 7 {
+                        // 1,4 N-N pair of a ring system left unmerged; checked against the final groups below
+                        skipped3.push((v1, v2));
+                        continue;
+                    }
                     return Err(NeedsBns(7));
                 }
             }
@@ -366,6 +372,11 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 group[k] = id;
             }
         }
+    }
+    // an unmerged d=3 N-N pair is only safe if neither end ends up in a group: otherwise C merges them or pulls the
+    // other end in (fused azole + ring NH/N)
+    if skipped3.iter().any(|&(a, b)| group[a] != 0 || group[b] != 0) {
+        return Err(NeedsBns(7));
     }
     if s4n && (group.iter().any(|&g| g != 0) || (0..n).any(|i| endpoint_info(at, i).map_or(false, |e| e.donor))) {
         return Err(NeedsBns(11));
