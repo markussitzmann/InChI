@@ -480,7 +480,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         let mut undefined_centre = false;
         let mut undef_ranks: Vec<u16> = Vec::new();
         let mut undef_uncertain = false;
-        let mut imine_seen = false;
+        let mut imine_bonds: Vec<(u16, u16)> = Vec::new();
         let mut ring_pair_ranks: Vec<u16> = Vec::new();
         let mut ring_pair_locals: Vec<(u16, usize)> = Vec::new();
         let mut bstereo: Vec<(u16, u16, i8)> = Vec::new();
@@ -781,7 +781,22 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         if (0..nn.valence as usize).any(|q| atoms_in[nn.neighbor[q] as usize].el_number == 1) || p_total != 0 || betaine || atoms_in.iter().any(|x| x.charge != 0) {
                             { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                         }
-                        imine_seen = true;
+                        // only a constitutionally stereogenic C end gets a (`?`) bond entry
+                        let (n_loc, c_loc, other) = if sa.is_empty() { (li, lj, &sb) } else { (lj, li, &sa) };
+                        let other_atom = if sa.is_empty() { b } else { a };
+                        if other_atom.el_number != 6 && !tgroups.iter().any(|t| t.endpoints.contains(&n_loc)) {
+                            { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) }; // N=NH, lone-pair rules
+                        }
+                        if other.len() == 2 && !tgroups.iter().any(|t| t.endpoints.contains(&n_loc)) {
+                            if st_symm.len() != m {
+                                { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
+                            }
+                            let lcn = |o: usize| local[&newidx[o]];
+                            if st_symm[lcn(other[0])] != st_symm[lcn(other[1])] {
+                                let (r1, r2) = (c.canon_rank[n_loc], c.canon_rank[c_loc]);
+                                imine_bonds.push((r1.max(r2), r1.min(r2)));
+                            }
+                        }
                         continue;
                     } // =NH imine: undefined bond stereo; C lists it as `?` only when other stereo exists (refused below)
                     }
@@ -869,8 +884,15 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     undef_ranks.extend(keep_r);
                 }
             }
-            if imine_seen && !(stereo.is_empty() && bstereo.is_empty()) {
-                { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO imine+stereo {}", line!()); } return Err(Unsupported::Stereo) };
+            // undefined =NH imine bonds are listed with `?` only when other stereo exists
+            if !imine_bonds.is_empty() && !(stereo.is_empty() && bstereo.is_empty()) {
+                if stereo.iter().any(|x| x.1 == 3) || undefined_centre || undef_uncertain {
+                    { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
+                }
+                for &(h, l) in &imine_bonds {
+                    bstereo.push((h, l, 3));
+                }
+                bstereo.sort_unstable();
             }
             if (undefined_centre || undef_uncertain) && !(stereo.is_empty() && bstereo.is_empty()) {
                 if !bstereo.is_empty() || undef_uncertain || undef_ranks.len() > 4 || stereo.len() > 20 {
@@ -1006,7 +1028,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     if let Some(&i) = sc.first() {
         let st = &built[i].stereo;
         if !built[i].bstereo.is_empty() {
-            let txt: Vec<String> = built[i].bstereo.iter().map(|&(h, l, p)| format!("{h}-{l}{}", if p == 1 { '-' } else { '+' })).collect();
+            let txt: Vec<String> = built[i].bstereo.iter().map(|&(h, l, p)| format!("{h}-{l}{}", match p { 1 => '-', 2 => '+', _ => '?' })).collect();
             s.push_str("/b");
             s.push_str(&txt.join(","));
         }

@@ -91,3 +91,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   with other stereo C appends `b..?` for it (mcule #949, #970, #3403 ...), so that case refuses. Explicit H on the imine N (C derives a defined parity, e.g. pubchem
   isoindolin-imines `b18-17+`) and charged/proton-transferred structures also refuse. +277 per 20000 mcule (16905), inchi.sdf 369, pubchem 17668/18000, 0 new mismatches
   (#18181 only). Next: emit `?` bond entries for undefined imines when other stereo exists, and derive the parity from explicit H.
+- 2026-12-04 (11): undefined `=NH` imine bonds are now emitted as `b..?` entries when other stereo exists (C lists them: mcule #949, #970, #3403, ...) instead of
+  refusing. Only for a constitutionally stereogenic C end (two substituents in different symmetry classes), not for mobile-H endpoints (amidine NH2 in a `(H2,..)` group
+  gets no entry), and not for N=NH (non-carbon other end, lone-pair rules: refused; #13904). Refused when combined with other `?` entries. mcule_20000 16944 (+39), 1 mismatch (#18181);
+  pubchem 17668/18000, inchi.sdf 369, alex_clark 89, mcule 1614/2000: 0 mismatches.
