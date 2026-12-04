@@ -53,3 +53,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
 - Known mismatch: mcule_20000 record 18181 (carbamate pair on a quinone-imine drawn ring): constitution is symmetric, C picks the
   numbering that keeps the N=C stereo bond on N13, Rust picks the mirror numbering — tie-breaking between equivalent numberings
   by the stereo layers is not reproduced.
+- 2026-12-04: refusal 9 (carbon-free) now only applies when a ring atom is in a mobile-H group; plain oxo-acids (H3PO4, H2SO4, pyrophosphate,
+  sulfamic/selenous acid, acid salts of organics) go through the 1,3 pass. +7/+8 per 2000 mcule, +4 inchi.sdf; mcule_20000 records 6000-20000
+  have 3 mismatches, identical with and without this change: #8262 (`t4-,5?,7?` vs Rust `t4?,5-`: stereo parity/`?` assignment on a
+  cyclopentane with CN/CONH2 quaternary centre), #14801 (quaternary ammonium + amide: C gives `/p+1` with `(H-,6,8)`, Rust `/q+1`), #18181 (known).

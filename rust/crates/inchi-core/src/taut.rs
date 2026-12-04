@@ -365,7 +365,8 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
     if group.iter().any(|&g| g != 0) && has_donor_acceptor_ring(at) {
         return Err(NeedsBns(10)); // ring with NH and =N- plus an exocyclic donor: ring-wide alternation not modelled
     }
-    if !at.iter().any(|a| a.z == 6) && group.iter().any(|&g| g != 0) {
+    let ring_in_group = (0..n).any(|x| group[x] != 0 && at[x].bonds.iter().any(|&(w, _)| is_ring_bond(at, x, w)));
+    if !at.iter().any(|a| a.z == 6) && ring_in_group {
         return Err(NeedsBns(9)); // carbon-free ring systems: merging order not understood
     }
     let mut ids: Vec<usize> = group.iter().copied().filter(|&g| g != 0).collect();
