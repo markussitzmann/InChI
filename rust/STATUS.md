@@ -115,3 +115,8 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
 - 2026-12-04 (16): azo N=N bonds (each N plain =N-, one substituent) get /b stereo like C=N bonds instead of refusing (107 records per 20000 mcule hit this refusal).
   mcule_20000 17535 (+102), pubchem 17676/18000, inchi.sdf 381, mcule 1670/2000, alex_clark 90: 0 new mismatches (#18181 only).
   Remaining N-end refusals: N-H / charged N ends (a handful).
+- 2026-12-04 (17): a C=C/C=N/N=N bond whose atom is a mobile-H endpoint now carries no stereo (C drops it; the old code refused: 273 per 20000 mcule, the largest stereo bucket)
+  instead of computing a parity (that gave 147 mismatches). Guard: if such a bond was dropped and another `/b` bond remains in the molecule, refuse - our tautomer groups can be
+  incomplete next to it (mcule #10645: C `(H,13,14,15)`, Rust `(H,13,15)` plus a kept `b14-7-`); a distance-based variant gained nothing (an endpoint is almost always nearby).
+  mcule_20000 17765 (+230), pubchem 17679/18000, inchi.sdf 387, mcule 1688/2000, alex_clark 91: 0 new mismatches (#18181 only).
+  Real fix for #10645: the 1,5 hydrazone-N / ring-NH grouping (fused indole-like ring with two hydrazone N).
