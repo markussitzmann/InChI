@@ -101,3 +101,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   in ~10% (the pairs that sit between two groups); no simple topology feature (fusion bond, H count, exocyclic) separates them. mcule_20000 16990 (+46),
   1 mismatch (#18181); pubchem 17668/18000, inchi.sdf 369, alex_clark 89, mcule 1617/2000: 0 mismatches.
   Tried and rejected this round: lifting the "mobile-H endpoint on the stereo bond atom" guard (147 new mismatches, 0 gains).
+- 2026-12-04 (13): undefined stereocentres (`?`) no longer refuse when the only defined stereo is C=C/C=N bond stereo: C prints just the `/b` layer, no `/t..?`
+  (`?` tetra entries appear only when other tetrahedral stereo exists; ~270 records per 20000 mcule hit this). mcule_20000 17307 (+317), 1 mismatch (#18181);
+  pubchem 17668/18000, inchi.sdf 370: 0 mismatches. Tried and rejected: skipping the d=2 N-O (42 mismatches), d=2 O-O (27) guards; d=4 / d=3 N-O guards give no gain.
+  Remaining `?` refusals: bond stereo + defined tetra stereo + undefined centre, cage bridgeheads (`undef_uncertain`), imines.
