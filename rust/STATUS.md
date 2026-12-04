@@ -144,3 +144,8 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
 - 2026-12-04 (23): the "unmerged unless an end ends in a group" rule for N-N pairs now covers d=2 and d=4 as well as d=3 (24 + 59 guard hits per 20000 mcule): +15 (18167).
   pubchem 17699/18000, inchi.sdf 391, mcule 1745/2000, alex_clark 93: 0 new mismatches (#18181 only). Same experiment for other pairs: d=3 N-O gives 2 new mismatches
   (#3297, #9993), d=4 N-O and d=4 O-O give nothing (they refuse again at the final group check or in later passes).
+- 2026-12-04 (24): the "mobile-H endpoint substituent with symmetry mates" refusal on C=C/C=N bonds is narrowed to molecules with an N=N bond (mcule #1862: C `(H3,3,4,9,12)`, Rust misses
+  azo N9 in the group - a grouping gap the old refusal hid) and, new, to molecules where symmetric endpoints coexist with >= 2 bond-stereo entries (#19178: tie-break between equivalent
+  numberings). Unconditional lift: +105 with those two mismatches. Result: mcule_20000 18216 (+49), pubchem 17700/18000, inchi.sdf 393, mcule 1755/2000, alex_clark 94: 0 new mismatches
+  (#18181 only). Lifting the NH2-with-tetra-stereo clause gains 1 and re-introduces #1666: kept.
+  Open grouping gap: azo-hydrazone `NH-N=N-NH` (1,3 across the azo N pair) in C vs Rust.
