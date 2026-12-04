@@ -315,12 +315,14 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                     })
                 });
                 let azole_exo = azole_exo_f(v1, v2) || azole_exo_f(v2, v1);
-                // N-P(=O): phosphonamides/phosphoramides behave like amides (even N-substituted, unlike sulfonamides)
+                // N-P(=O) / N-P(=S): phosphonamides/phosphoramides behave like amides (even N-substituted, unlike sulfonamides)
                 let p_mid = d == 2 && {
-                    let chk = |nn: usize, oo: usize| at[nn].z == 7 && at[nn].num_h >= 1 && at[oo].z == 8 && at[nn].bonds.iter().any(|&(m, k)| k == 1 && at[m].z == 15 && at[m].bonds.iter().any(|&(w, k2)| w == oo && k2 == 2));
+                    let chk = |nn: usize, oo: usize| at[nn].z == 7 && at[nn].num_h >= 1 && matches!(at[oo].z, 8 | 16) && at[nn].bonds.iter().any(|&(m, k)| k == 1 && at[m].z == 15 && at[m].bonds.iter().any(|&(w, k2)| w == oo && k2 == 2));
                     chk(v1, v2) || chk(v2, v1)
                 };
-                if d <= mergd || sp2_mid || pyridinol || azole_exo || p_mid {
+                // sulfinic acid / sulfinate: O-H and =O on a sulfur
+                let s_mid = d == 2 && at[v1].z == 8 && at[v2].z == 8 && at[v1].bonds.iter().any(|&(m, k1)| at[m].z == 16 && at[m].bonds.iter().any(|&(w, k2)| w == v2 && k1 != k2));
+                if d <= mergd || sp2_mid || pyridinol || azole_exo || p_mid || s_mid {
                     if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("PAIR d={} {} {} pyr={} azo={} sp2={}", d, v1, v2, pyridinol, azole_exo, sp2_mid); }
                     pairs.push((v1, v2));
                 } else if d <= maxd {

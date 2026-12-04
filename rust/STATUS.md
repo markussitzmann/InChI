@@ -138,3 +138,6 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   N-substituted N, unlike sulfonamides: mcule #1155, #667, #317 ...). The unrestricted version (any N-P-O/N pair) gave +98 but 4 mismatches on P=N compounds (phosphazenes, N between two P:
   #5219, #5757, #10026, #17930: C merges nothing there), so N must carry H and the O must be =O on the same P. mcule_20000 18101 (+71), pubchem 17699/18000, inchi.sdf 391, mcule 1732/2000,
   alex_clark 93: 0 new mismatches (#18181 only). Tried and rejected: hiding S+/O+/P+ charges from the tautomer stage (+3..7 matches, 3-6 mismatches).
+- 2026-12-04 (22): two more d=2 merges, both mirrored from the C results: N-H next to P=S (thiophosphoramides, `(H,9,11)`: mcule #782, #2110, #2494; the N-P(=O) rule now accepts an S
+  acceptor) and the O-H/=O pair of a sulfinic acid/sulfinate (`(H,3,4)/p-1`: mcule #98, #756, #1201; S(IV) is no centerpoint for N but is for O pairs). mcule_20000 18152 (+51),
+  pubchem 17699/18000, inchi.sdf 391, mcule 1741/2000 (+9), alex_clark 93: 0 new mismatches (#18181 only). Remaining d=2 guards: N-S sulfinamide-like (716, 26 -> few), O-O around P/B.
