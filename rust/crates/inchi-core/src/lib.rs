@@ -802,7 +802,9 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                     // enamine-type substituents (N-H on the sp2 carbon): C's parity differs, not understood
-                    if sa.iter().chain(sb.iter()).any(|&o| atoms_in[o].el_number == 7 && num_h[o] > 0 && (num_h[o] > 1 || tgroups.iter().any(|t| t.endpoints.contains(&local[&newidx[o]])))) {
+                    // primary amines on the sp2 carbon always refuse; a mobile-H endpoint refuses only if it has symmetry mates (C's tie-break between equivalent numberings is not reproduced)
+                    let ep_has_mates = tgroups.iter().any(|t| t.endpoints.iter().any(|&e| (0..m).filter(|&x| st_symm[x] == st_symm[e]).count() > 1));
+                    if sa.iter().chain(sb.iter()).any(|&o| atoms_in[o].el_number == 7 && num_h[o] > 0 && (num_h[o] > 1 || (ep_has_mates && tgroups.iter().any(|t| t.endpoints.contains(&local[&newidx[o]]))))) {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                     if a.bond_stereo[k] == 3 || a.bond_type[k] != 2 {

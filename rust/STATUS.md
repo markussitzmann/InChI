@@ -82,3 +82,8 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   lone O- (30), O+ with N donors (22), salts with metals (Na+/K+ with O-: 27), N- (16), N-/N+ pairs (14).
 - 2026-12-04 (8): lone B- / C- anion without H (borates, carbanions) and no other charge keeps its charge (`/q-1`). +25 per 20000 mcule
   (16428 match, 1 mismatch #18181); pubchem 17666/18000, inchi.sdf 364, alex_clark 88: 0 mismatches.
+- 2026-12-04 (9): C=C/C=N stereo with an N-H on the sp2 carbon: the blanket refusal is narrowed. Primary-amine substituents (NH2, num_h>1) still refuse
+  (inchi.sdf #1666: C `b5-4-`, Rust `b5-4+`; lifting them gives only +47 per 20000 mcule); a mobile-H endpoint substituent now refuses only when some
+  endpoint has symmetry mates (mcule_20000 #19178: C picks the other equivalent numbering, same tie-break problem as #18181). +201 per 20000 mcule
+  (16629, 1 mismatch #18181), pubchem 17668/18000, inchi.sdf 365, 0 mismatches.
+  Stereo refusal sites now (per 20000 mcule, before): 777 `=NH` imines 335, 863 `?`-uncertain 329, 791 symmetric/no-symm 169, 814 N-end lone pairs 107, 771 C=N lone-pair 102.
