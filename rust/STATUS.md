@@ -197,3 +197,10 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   (maximum flow with the group vertex capacities, not any alternating path). Reverted. `inchi-simple` now prints `REC <n>` on stderr under TAUT_DEBUG so per-record debug lines can be attributed.
   Next: replace the existence test by an actual max-flow: build the BNS graph (atoms + one vertex per group, bond capacities from the bond order, endpoint-group edges) and test whether the added
   acceptor/donor pair raises the max flow; compare against the SKIPHOP labels (OK/BAD per record) before touching the guards.
+- 2026-12-05 (36, BNS/ring-alternation port, iteration 9, evidence, no Rust change): instrumented C (`scripts/build_c_trace.sh`: `RegisterEndPoints` trace under TAUT_TRACE) run over the 142 mcule records
+  of the SKIPHOP experiment (27 where merging was right, 115 wrong). Merge sources in C (`ichitaut.c` lines): 4527 = the 1,3 pass (always, 142/142); 5885 = `nGet15TautIn6MembAltRing`
+  (OK 10 / BAD 12); 5988 = `nGet12TautIn5MembAltRing` (OK 10 / BAD 11); 6248 = `nGet14TautIn5MembAltRing` (2/2); 6203 = `nGet14TautIn7MembAltRing` (0/1); `nGet15TautInAltPath` never fires.
+  So C's longer shifts are the fixed ring-size templates, not a generic flow: the earlier "needs real max-flow" note is wrong. Templates fire in 37% of the right-merge records vs ~10% of the
+  wrong ones: the SKIPHOP over-merge came from not requiring a template (ring size + `bIsCenterPointStrict` centrepoints + `are_alt_bonds`). The 6-ring (1,5) and 5-ring (1,2) handlers cover ~all of it.
+  Next: port `nGet15TautIn6MembAltRing` + `nGet12TautIn5MembAltRing` (read the C first, gated on "1,3 pass made no change" as the C does; `are_alt_bonds`/`alt_bond_set` exist), then merge a skipped d=3/4 pair
+  only if a template reports it. Use `/tmp/.../rows.txt`-style OK/BAD labels: per-record merge lists from the trace give the exact C endpoint sets to compare with.
