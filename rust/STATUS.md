@@ -65,3 +65,6 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   (mcule_20000 #8262: C `t4-,5?,7?`, Rust `t4?,5-`); the mirror numbering needs the parities recomputed under the automorphism. Costs 1 match
   per 20000. Full mcule_20000: 16278 match / 3721 unsupported / 1 mismatch (#18181); pubchem 1950, inchi.sdf 362 unchanged.
   Proper fix: after canonical numbering, pick among automorphic numberings the one minimising the stereo layer (defined `-` before `?`).
+- 2026-12-04 (4): nitrate esters R-O-N(=O)=O (bridging O without H, single bond) are treated like nitro groups (neutral, no endpoints): they hit
+  refusal 5 before. Nitric acid / O-H third oxygen stays out (C gives `(H,2,3,4)`). mcule_20000 16291 match (+12), 1 mismatch (#18181);
+  pubchem 1950/2000 (+ slice 2000-8000: 5905/6000, 0 mismatches), inchi.sdf 362.

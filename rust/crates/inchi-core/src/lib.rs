@@ -48,7 +48,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 o.el_number == 8 && o.valence == 1 && o.num_h == 0
             })
             .collect();
-        if os.len() != 2 || (0..v).any(|k| !os.contains(&k) && atoms_in[a.neighbor[k] as usize].el_number == 8) {
+        if os.len() != 2 || (0..v).any(|k| !os.contains(&k) && atoms_in[a.neighbor[k] as usize].el_number == 8 && (atoms_in[a.neighbor[k] as usize].valence < 2 || a.bond_type[k] != 1 || atoms_in[a.neighbor[k] as usize].charge != 0 || atoms_in[a.neighbor[k] as usize].num_h != 0 || { let o = &atoms_in[a.neighbor[k] as usize]; (0..o.valence as usize).any(|q| atoms_in[o.neighbor[q] as usize].el_number == 1) })) {
             continue;
         }
         let ob = |k: usize| (a.bond_type[k], atoms_in[a.neighbor[k] as usize].charge);
