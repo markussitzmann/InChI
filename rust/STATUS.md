@@ -158,3 +158,6 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   Both remaining mismatches seen this session (#18181 mcule, #883 inchi.sdf with symmetric endpoints) are the same family: among automorphic numberings C picks the one with the
   lower-numbered tautomer group / fixed H first (#18181 `(H,12,15)` + `b13-9+`, Rust `(H,13,16)` + `b12-8+`; #883 `8H` vs `9H`), so the tie-break must run over the whole
   layer vector (h, then b/t), i.e. canonical search with the groups/stereo in the comparison, not only the connection table.
+- 2026-12-04 (27): C=C/C=N bond stereo with a charged member no longer refuses when every charged atom is a saturated onium centre (N+/P+ with only single bonds) and the
+  structure has no N/O/S-H donor, no mobile-H group, no net `/p` shift and no betaine (delocalised iminium/amidinium cations lose the bond stereo in C; quats with mobile-H groups move a
+  proton, `/p+1`). mcule_20000 18323 (+10), 1 mismatch (#18181); pubchem slice (first 60 MB of Compound_029500001) 9780/9918, inchi.sdf 394, alex_clark 204: 0 new mismatches; `cargo test` green.
