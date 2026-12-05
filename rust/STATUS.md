@@ -259,3 +259,8 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   No change in the current numbers (mcule_20000 18369, 1 mismatch #18181; inchi.sdf 415, pubchem slice 9780, alex_clark 204; `cargo test` green), but with the final skipped3 check dropped #14894 is right:
   18483 with 8 mismatches (#5130 #5757 #15672 #18181 tie-break family; #7047 over-merge via the 4-pyridinol rule `PAIR d=4 pyr=true`; #9936 #10929 #12825 under-merge).
   Next: #7047 (C: no group at all, Rust merges (5,22) with `pyridinol_pair`: check `Check6MembTautRing` pre-conditions against the C trace, there is none = template did not fire) and the three under-merges.
+- 2026-12-05 (45, BNS/ring-alternation port, iteration 18, loop): the pyridinol guard (exocyclic C=C on the tolerated non-alternating side, 12e4239) fixed #7047. d=2 pairs merged in the pair stage (e.g. `p_mid`, N-P=S) now mark the two bonds
+  through the centrepoint tautomeric and trigger another 1,3 round, and a d=2 pair through a P whose bond to an end is already tautomeric merges (`taut_mid`): C's second registration `10 14 15` in mcule #9936, and #12825.
+  With the final skipped3 check kept: mcule_20000 18384 (+14), 1 mismatch (#18181); inchi.sdf-ext 415, pubchem slice 4377/4463 unchanged; `cargo test` green.
+  With the skipped3 check dropped: 18486 (+102 more) but 5 mismatches: #5130 #5757 #15672 #18181 (numbering tie-break family) and #10929 (under-merge, 1,3 + 5-ring azole); InChI_TestSet_ext 418 (+3), no mismatch. Check stays until the tie-break family or #10929 is solved.
+  Next: #10929 with the C trace; then the layer-aware canonical tie-break for #5130/#5757/#15672/#18181.

@@ -374,7 +374,11 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                     walk(at, a, b, &mut vec![a, b])
                 };
                 let d1_ok = d > mergd || ring5(v1, v2);
-                if (d <= mergd && d1_ok) || sp2_mid || pyridinol || azole_exo || p_mid || s_mid || tro {
+                // 1,3 step through a centrepoint whose bond to an end is already tautomeric (second registration of C's 1,3 pass)
+                let taut_mid = d == 2 && at[v1].bonds.iter().any(|&(m, _)| {
+                    at[m].z == 15 && at[m].bonds.iter().any(|&(w, _)| w == v2) && (is_taut(&taut_bond, v1, m) || is_taut(&taut_bond, v2, m))
+                });
+                if (d <= mergd && d1_ok) || taut_mid || sp2_mid || pyridinol || azole_exo || p_mid || s_mid || tro {
                     if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("PAIR d={} {} {} pyr={} azo={} sp2={}", d, v1, v2, pyridinol, azole_exo, sp2_mid); }
                     pairs.push((v1, v2));
                 } else if d <= maxd {
@@ -438,6 +442,15 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             taut_bond.insert((x.min(y), x.max(y)));
         }
         for &(a, b) in &pairs {
+            if graph_dist(at, a, b) == 2 {
+                // a 1,3 registration through a centrepoint (e.g. N-P=S): its two bonds become tautomeric, as in C's SetTautomericBonds
+                for &(m, _) in &at[a].bonds {
+                    if at[m].bonds.iter().any(|&(w, _)| w == b) && is_centerpoint(at[m].z) {
+                        taut_bond.insert((a.min(m), a.max(m)));
+                        taut_bond.insert((b.min(m), b.max(m)));
+                    }
+                }
+            }
             if graph_dist(at, a, b) == 1 {
                 // bonds of the 5-membered rings through the bond a-b
                 fn walk(at: &[TAtom], a: usize, v: usize, path: &mut Vec<usize>, out: &mut Vec<Vec<usize>>) {
