@@ -422,3 +422,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
 - 2026-12-05 (80, hypervalent iodine, iteration 53, loop): iodine with 3, 5 or 7 bonds (iodanes `Ar-I(OH)OMs`, iodosyl, periodic acids `I(=O)(O)(O)(O)(O)O` with `(H5,...)` groups; mcule #9, #49, #110, #201, #1113, #2058) is accepted: C treats I with the normal valence rules (1/3/5/7), the OddBond refusal for halogens with more than one neighbour is now limited to F, Cl, Br.
   mcule_20000 18892 (+17), 0 mismatches; inchi.sdf-ext 455 (+1); full pubchem 61,256 unchanged, 0 mismatches; `cargo test` green.
   Next: chlorine/bromine hypervalent (6: `OB el=17 v=2/4`), then N with v=5 (3), `[O+]#N`; then Metal (107).
+- 2026-12-05 (81, hypervalent Cl/Br, iteration 54, loop): chlorine and bromine with more than one neighbour (perchlorate `OCl(=O)(=O)=O`, chloranes, `C(ClC1)` ring Cl with extra H) get the same treatment as iodine (max valence 7, no OddBond for v > 1); only fluorine keeps the monovalent rule. mcule #744, #859, #3944, #7692 ...
+  mcule_20000 18898 (+6), 0 mismatches; inchi.sdf-ext 455; full pubchem 61,256 unchanged, 0 mismatches; `cargo test` green.
+  Still OddBond (about 25): N with hv 5-6 (`N(=O)(=O)=O` #25, N-oxide `N(=O)(=C)`), O+ with N neighbours (#461), `[O+]#N` (#238).
+  Next: Metal (107 on mcule): see which elements and what C prints.
