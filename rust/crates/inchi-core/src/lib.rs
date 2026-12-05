@@ -949,11 +949,13 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                             && st_symm[local[&newidx[sx[0]]]] == st_symm[local[&newidx[sx[1]]]];
                         eq(a, &sa, b, &sb) || eq(b, &sb, a, &sa)
                     };
+                    if tgroups.is_empty() && p_total == 0 && ((a.el_number == 16 && a.charge == 0 && b.el_number == 7) || (b.el_number == 16 && b.charge == 0 && a.el_number == 7)) {
+                        continue; // S(IV)=N (sulfilimine): no stereo bond in C
+                    }
                     if sym_iminium {
                         continue; // C=N+R2 with equivalent R: no stereo bond
                     }
                     if !c_n && ((a.el_number != 6 && sb.len() == 2) || (b.el_number != 6 && sa.len() == 2)) {
-                        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("LP {}{}:{}{} chg={},{} h={},{}", a.el_number, sa.len(), b.el_number, sb.len(), a.charge, b.charge, a.num_h, b.num_h); } }
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) }; // C=N, N=N ...: lone-pair rules not implemented
                     }
                     let lc = |o: usize| local[&newidx[o]];

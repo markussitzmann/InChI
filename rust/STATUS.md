@@ -389,3 +389,6 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   mcule_20000 18724 (+20), 0 mismatches; inchi.sdf-ext 436 (+2); full pubchem 61,210 (+1, slice 50000: 9563), 0 mismatches; `cargo test` green.
   Remaining LP refusals: S=N (16,2:7,1 x15), N+,C with unsymmetric R (5), C=N with 3 subs (6,2:7,1 x3), others.
   Next: S(IV)=N bond stereo (`LP 16,2:7,1`, 15 records).
+- 2026-12-05 (70, S(IV)=N bond stereo, iteration 43, loop): a neutral S=N double bond (sulfilimine, `S(=NR)` outside small rings; ring bonds < 8 were skipped already) carries no stereo bond in C: it is skipped instead of refused (`LP 16,2:7,1`: mcule #3210, #2487, #6108 ...), but only for molecules without any t-group or proton layer. With t-groups the skip exposed tautomer differences at acyclic S(=N) (ext #921-#953: C groups `N-S(=N)-O` / S(=N)(N)(N) triamides, but not S(=NAc)(NHAc)(vinyl); Rust over/under-merges), so those stay refused by Stereo. The S(IV)=N centrepoint rule of entry 65 is therefore only validated for ring sulfilimides.
+  mcule_20000 18736 (+12), 0 mismatches; inchi.sdf-ext 436; full pubchem 61,210 unchanged, 0 mismatches; `cargo test` green.
+  Next: acyclic S(=N) centrepoints (ext #921-#953) to unlock the rest of that class; then N+ with unsymmetric R, C=N with 3 subs.
