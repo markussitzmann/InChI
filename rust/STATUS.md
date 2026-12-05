@@ -275,3 +275,13 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   With the final skipped3 check kept nothing changes: mcule_20000 18391, 1 mismatch (#18181); inchi.sdf-ext 415; pubchem slice 4377/4463; `cargo test` green.
   With the check dropped: 18493 (+102) and 4 mismatches, all of the numbering tie-break family (#5130 #5757 #15672 #18181); no tautomer-grouping mismatch is left in mcule_20000, inchi.sdf-ext is 418 with no mismatch.
   Next: the layer-aware canonical tie-break for #5130/#5757/#15672/#18181 (same groups as C, other numbering: probably the tautomeric-group vertex in the canonical ranking), after that drop the skipped3 check.
+- 2026-12-05 (48, canonical tie-break, iteration 21, loop, evidence only, no code change): the four tie-break records (#5130 #5757 #15672 #18181) differ from C with stereo ignored too (C `-SNon`), so the cause is `canonicalize_taut`,
+  not the stereo layers. #18181 (two symmetric carbamate sides, group on one): C numbers the group side low (`(H,12,15)`), Rust high (`(H,13,16)`): `canonicalize_taut` refines the graph with the t-group vertex in it
+  (`refine(&adj2, ..)`), so adjacency to the (highest ranked) t vertex splits the symmetric cell and puts the group side *last* before any search choice.
+  Tried (reverted): (a) ranking t-vertex neighbours as lowest in the refinement key: fixes #18181 but 4 new mismatches (#3056 #5020 #8416 #8681 mcule, #853 ext), because in those the fixed-H layer must decide the side first
+  (#5020: C puts the fixed H on the *low* atoms `h5,7,8` and the group high `(H,9,10)`); (b) refining on the bare graph only (t vertices as isolated, leaf test on the full graph) with the leaf order (t-group CT, H) : 6 mismatches and
+  ext 395; the same with (H layer, t-group CT) order: mcule 18389, 2 new mismatches (#396 `(H,2,5)(H,3,4)` vs one group, #7888) and ext 396 (search size: 19 more TooSymmetric). So the faithful fix needs C's real order of levels
+  (fixed-H layer before the t-group CT, with the t-group part compared on the numbering inside the atom-CT orbit) and a bare-graph refinement with orbit pruning; not a one-line tie-break rule.
+  State unchanged: mcule_20000 18391 / 1 mismatch (#18181), skipped3 check kept.
+  Next: read C's `GetBaseCanonRanking` tautomeric branch (`ichican2.c`, `Ct_Base`/`Ct_NoTautH` comparison order) before touching `canonicalize_taut` again; alternatively refuse (Unsupported) the records where a t-group endpoint has an automorphic
+  mate whose numbering the Rust search cannot rank (turns the 4 tie-break mismatches into refusals and lets the skipped3 check be dropped: +102 matches, 0 mismatches expected).
