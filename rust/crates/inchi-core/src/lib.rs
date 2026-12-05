@@ -949,7 +949,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                             && st_symm[local[&newidx[sx[0]]]] == st_symm[local[&newidx[sx[1]]]];
                         eq(a, &sa, b, &sb) || eq(b, &sb, a, &sa)
                     };
-                    if tgroups.is_empty() && p_total == 0 && ((a.el_number == 16 && a.charge == 0 && b.el_number == 7) || (b.el_number == 16 && b.charge == 0 && a.el_number == 7)) {
+                    if ((a.el_number == 16 && a.charge == 0 && b.el_number == 7) || (b.el_number == 16 && b.charge == 0 && a.el_number == 7)) {
                         continue; // S(IV)=N (sulfilimine): no stereo bond in C
                     }
                     if sym_iminium {

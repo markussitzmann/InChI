@@ -43,6 +43,14 @@ struct Eif {
     neutral_bonds_valence: i32,
 }
 
+/// S(IV) with an =N neighbour acts as a centrepoint in C when a donor (N-H/O-H) sits on the S and no N neighbour is acylated
+/// (ext #921: S(=NAc)(NHAc)R registers only the amides; #922: N=C(OH) is no donor yet).
+fn s4n_ok(at: &[TAtom], s: usize) -> bool {
+    at[s].bonds.iter().any(|&(e, o)| at[e].z == 7 && o == 2)
+        && at[s].bonds.iter().any(|&(e, _)| matches!(at[e].z, 7 | 8) && at[e].num_h > 0)
+        && at[s].bonds.iter().filter(|&&(e, _)| at[e].z == 7 && at[e].bonds.iter().any(|&(c, bo)| c != s && bo == 1 && at[c].z == 6 && at[c].bonds.iter().any(|&(w, o)| w != e && o == 2 && matches!(at[w].z, 7 | 8 | 16)))).count() < 2
+}
+
 fn endpoint_info(at: &[TAtom], i: usize) -> Option<Eif> {
     let a = &at[i];
     if a.radical != 0 && a.radical != 1 {
@@ -158,14 +166,14 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             }
             // empirical: S(IV) (e.g. sulfinamide) is not a centerpoint, S(VI) is
             if at[z].z == 16 && at[z].bonds.iter().map(|b| b.1 as i32).sum::<i32>() - (at[z].bonds.len() as i32) < 2 && at[z].num_h == 0 {
-                if at[z].bonds.iter().any(|&(e, o)| at[e].z == 7 && o == 2) {
+                if s4n_ok(at, z) {
                     // S(IV)=N (ring sulfilimides): C registers the N atoms across the S, so it is a centrepoint
                 } else {
                     continue;
                 }
             }
             // S centerpoints: only primary N-H donors are mobile in C; others are not understood yet
-            if at[z].z == 16 && at[i].z == 7 && at[i].bonds.len() > 1 && !(at[z].num_h > 0) && !at[z].bonds.iter().any(|&(e, o)| at[e].z == 7 && o == 2) {
+            if at[z].z == 16 && at[i].z == 7 && at[i].bonds.len() > 1 && !(at[z].num_h > 0) && !s4n_ok(at, z) {
                 continue; // N-substituted sulfonamide N is no endpoint in C
             }
             // N(=O)=O is normalised to the charge-separated form first
@@ -187,7 +195,10 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                     continue;
                 }
                 let Some(eif) = endpoint_info(at, e) else { continue };
-                if matches!(at[z].z, 15 | 16) && at[e].z == 7 && at[e].bonds.len() > 1 && !(at[z].num_h > 0) && !(at[z].z == 16 && at[z].bonds.iter().any(|&(x, o)| at[x].z == 7 && o == 2)) {
+                if at[z].z == 16 && at[e].z == 7 && group[e] != 0 && at[e].num_h == 0 && s4n_ok(at, z) {
+                    continue; // a group's N without H is not reached through the S (ext #936: C does not merge the N=C(OH) group)
+                }
+                if matches!(at[z].z, 15 | 16) && at[e].z == 7 && at[e].bonds.len() > 1 && !(at[z].num_h > 0) && !(at[z].z == 16 && s4n_ok(at, z)) {
                     continue; // N-substituted sulfonamide N is no endpoint in C
                 }
                 if at[z].z == 6 && at[e].z == 7 && at[z].bonds.len() == 3 && at[z].bonds.iter().filter(|&&(w, _)| at[w].z == 8 && at[w].bonds.len() == 1).count() == 2 {
@@ -369,7 +380,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                     && at[v1].bonds.iter().any(|&(m, _)| m != v2 && at[m].bonds.iter().any(|&(w, _)| w == v2) && at[m].z == 6 && at[m].bonds.iter().any(|&(x, o)| o > 1 && (x == v1 || x == v2 || at[x].z != 6 || is_ring_bond(at, m, x))));
                 let skipped_s = d == 2
                     && ((at[v1].z == 7 && at[v1].bonds.len() > 1) || (at[v2].z == 7 && at[v2].bonds.len() > 1))
-                    && at[v1].bonds.iter().any(|&(m, _)| m != v2 && at[m].z == 16 && !(at[m].num_h > 0) && !at[m].bonds.iter().any(|&(e, o)| at[e].z == 7 && o == 2) && at[m].bonds.iter().any(|&(w, _)| w == v2));
+                    && at[v1].bonds.iter().any(|&(m, _)| m != v2 && at[m].z == 16 && !(at[m].num_h > 0) && !s4n_ok(at, m) && at[m].bonds.iter().any(|&(w, _)| w == v2));
                 if skipped_s {
                     continue;
                 }
