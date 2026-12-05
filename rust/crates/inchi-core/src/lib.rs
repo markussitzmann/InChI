@@ -291,7 +291,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 } else {
                     a.charge == 1 && a.el_number == 7 && (a.num_h >= 1 || explicit_h) && !(a.num_h >= 1 && explicit_h)
                 };
-                if charged.len() == 1 && ((a.charge == 1 && matches!(a.el_number, 8 | 16)) || (a.charge == -1 && matches!(a.el_number, 5 | 6))) && a.num_h == 0 && !explicit_h && a.radical == 0 {
+                if charged.len() == 1 && ((a.charge == 1 && matches!(a.el_number, 6 | 8 | 16)) || (a.charge == -1 && matches!(a.el_number, 5 | 6))) && a.num_h == 0 && !explicit_h && a.radical == 0 {
                     continue; // lone S+/O+ cation without H: keeps its charge (`/q+1`)
                 }
                 if !ok || near_opposite(i) || a.radical != 0 {
@@ -322,7 +322,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         // only a saturated onium centre without any negative charge around keeps its charge
         // unchanged (`/q` layer); everything else is neutralised/moved by normalization
         if a.charge != 0 && !nitro[ai] {
-            let lone_cation = ((a.charge == 1 && matches!(a.el_number, 8 | 16)) || (a.charge == -1 && matches!(a.el_number, 5 | 6))) && a.num_h == 0 && a.radical == 0 && atoms_in.iter().filter(|x| x.charge != 0).count() == 1;
+            let lone_cation = ((a.charge == 1 && matches!(a.el_number, 6 | 8 | 16)) || (a.charge == -1 && matches!(a.el_number, 5 | 6))) && a.num_h == 0 && a.radical == 0 && atoms_in.iter().filter(|x| x.charge != 0).count() == 1;
             let onium = lone_cation || (a.charge == 1 && matches!(a.el_number, 7 | 15) && a.num_h == 0 && a.chem_bonds_valence == 4);
             if (!onium && !(betaine && a.charge == -1)) || ncharge_neg {
                 return Err(Unsupported::Charge);

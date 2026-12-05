@@ -404,3 +404,6 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   Left in the Charge class (mcule 1,211 refused in all): N- (25: C protonates amide-like/thioamide anions `/p-1`, #45 #1681, but keeps `/q-1` for sulfonamide N- #2952 and imidazolides #1633/#139: depends on whether a mobile-H group forms), O- on alkoxides with N/O neighbours (#2485, #7537 `(H3-,...)` negative t-group), `Na+`/`K+` salts (23: C prints `InChI=1BB/...;/q;+1/p-1`, the metal-disconnected "1BB" form: a format question, not a normalisation one), B- (8), C+ trityl-like cations (8: C keeps `/q+1`, check why refused).
   mcule_20000 18789 (+13), 0 mismatches; inchi.sdf-ext 454 (+2); full pubchem 61,256 (+7: 9917 / 9905 / 2226 in slices 3, 5, 7), 0 mismatches; `cargo test` green.
   Next: C+ trityl cations (8, line 293 `lone_cation` set), B- (8).
+- 2026-12-05 (75, lone carbocations, iteration 48, loop): a lone C+ without H (trityl, thienyl/diaryl carbenium: mcule #7143, #9645, #10059) keeps its charge in C (`/q+1`, no proton layer): added to the `lone_cation` set (S+/O+ and B-/C- were already there).
+  mcule_20000 18795 (+6), 0 mismatches; inchi.sdf-ext 454; full pubchem 61,256 unchanged, 0 mismatches; `cargo test` green.
+  Next: B- with a second charge (8, `nch=2`: borate/ammonium pairs), then the paired N-/O- cases.
