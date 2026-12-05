@@ -177,9 +177,6 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             };
             charged.iter().all(|&i| comp_charge(i) == 0)
         };
-        if betaine && charged.iter().any(|&i| is_onium(&atoms_in[i]) && (0..atoms_in[i].valence as usize).any(|k| atoms_in[i].bond_type[k] != 1)) {
-            return Err(Unsupported::Charge); // zwitterion with an iminium/aromatic cation: C moves the proton of its donor first (not reproduced)
-        }
         // onium cation + free halide counter-ion, no proton donors anywhere: the halide becomes HX (`...;1H/q+1;/p-1`)
         let hal: Vec<usize> = charged.iter().cloned().filter(|&i| { let a = &atoms_in[i]; a.valence == 0 && a.charge == -1 && matches!(a.el_number, 9 | 17 | 35 | 53) && a.num_h == 0 }).collect();
         let charged: Vec<usize> = if n_onium > 0 && !hal.is_empty() && n_onium + hal.len() == charged.len() && !betaine
@@ -206,10 +203,12 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         if n_onium == 0 && charged.len() > 1 && !charged.iter().all(|&i| { let a = &atoms_in[i]; a.charge == -1 || (0..a.valence as usize).all(|k| atoms_in[a.neighbor[k] as usize].el_number == 6 || atoms_in[a.neighbor[k] as usize].el_number == 1) }) {
             return Err(Unsupported::Charge); // several/mixed charges: C's behaviour not reproduced yet
         }
-        if !betaine && charged.len() == 1 && n_onium == 1 && !(0..atoms_in.len()).any(|i| atoms_in[i].el_number == 1) {
+        let zw_enol = betaine && charged.len() == 2 && n_onium == 1 && !(0..atoms_in.len()).any(|i| atoms_in[i].el_number == 1)
+            && charged.iter().any(|&i| { let a = &atoms_in[i]; a.charge == -1 && a.el_number == 8 && a.valence == 1 && a.bond_type[0] == 1 && atoms_in[a.neighbor[0] as usize].el_number == 6 });
+        if (!betaine && charged.len() == 1 && n_onium == 1 && !(0..atoms_in.len()).any(|i| atoms_in[i].el_number == 1)) || zw_enol {
             // lone iminium/amidinium-type N+ (valence 4 with a double bond, no H): C removes the proton of a donor that is joined to it by an
             // alternating path (the charge is neutralised by shifting the double bonds, `/p+1`)
-            let pn = charged[0];
+            let pn = *charged.iter().find(|&&i| is_onium(&atoms_in[i])).unwrap();
             let a0 = &atoms_in[pn];
             if a0.el_number == 7 && (0..a0.valence as usize).filter(|&k| a0.bond_type[k] == 2).count() == 1 {
                 fn bt(at: &[InpAtom], u: usize, w: usize) -> u8 {
@@ -228,7 +227,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                             continue;
                         }
                         path.push(w);
-                        let donor = want == 1 && matches!(at[w].el_number, 7 | 8 | 16) && at[w].charge == 0 && at[w].num_h >= 1;
+                        let donor = want == 1 && matches!(at[w].el_number, 7 | 8 | 16) && ((at[w].charge == 0 && at[w].num_h >= 1) || (at[w].charge == -1 && at[w].el_number == 8 && at[w].valence == 1 && at[w].num_h == 0));
                         if donor {
                             found.push(path.clone());
                         }
@@ -255,7 +254,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                             w == pn || (0..atoms_in[w].valence as usize).all(|q| atoms_in[w].bond_type[q] == 1)
                         })
                 });
-                if donors.len() == 1 && (n_donor_atoms == 1 || others_isolated) {
+                if donors.len() == 1 && (!zw_enol || n_donor_atoms == 0) && (n_donor_atoms == 1 || others_isolated) {
                     let path = found.iter().min_by_key(|p| p.len()).unwrap().clone();
                     for (j, w) in path.windows(2).enumerate() {
                         let (u, v) = (w[0], w[1]);
@@ -271,13 +270,22 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     owned[pn].charge = 0;
                     owned[pn].chem_bonds_valence -= 1;
                     let d = donors[0];
-                    owned[d].num_h -= 1;
-                    owned[d].chem_bonds_valence += 1;
-                    p_total += 1;
+                    if atoms_in[d].charge == -1 {
+                        // enolate end: the two opposite charges cancel by the bond shift (no proton moves)
+                        owned[d].charge = 0;
+                        owned[d].chem_bonds_valence += 1;
+                    } else {
+                        owned[d].num_h -= 1;
+                        owned[d].chem_bonds_valence += 1;
+                        p_total += 1;
+                    }
                     imin_applied = true;
                     betaine = false;
                 }
             }
+        }
+        if betaine && !imin_applied && charged.iter().any(|&i| is_onium(&atoms_in[i]) && (0..atoms_in[i].valence as usize).any(|k| atoms_in[i].bond_type[k] != 1)) {
+            return Err(Unsupported::Charge); // zwitterion with an iminium/aromatic cation: C moves the proton of its donor first (not reproduced)
         }
         if !betaine && !imin_applied && !imin_reach && charged.len() == 1 && n_onium == 1 {
             // quaternary ammonium plus a carboxylic-type acid: C moves the proton (zwitterion, /p+1)
