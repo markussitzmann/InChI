@@ -335,7 +335,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         if a.bond_type[..v].iter().any(|&b| b == 9) {
             return Err(Unsupported::OddBond);
         }
-        if ELEMENTS.get(a.el_number as usize + 1).map_or(false, |e| e.el_type != 0) {
+        if ELEMENTS.get(a.el_number as usize + 1).map_or(false, |e| e.el_type != 0) && !matches!(a.el_number, 13 | 31 | 49 | 50 | 51 | 81 | 82 | 83) /* covalently bonded main-group metals: ordinary atoms of a Molecular Inorganics InChI */ {
             return Err(Unsupported::Metal);
         }
     }
@@ -1118,7 +1118,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     }
     built.sort_by(compare_components);
 
-    let mut s = String::from("InChI=1S/");
+    let mut s = String::from(if atoms_in.iter().any(|a| matches!(a.el_number, 13 | 31 | 49 | 50 | 51 | 81 | 82 | 83)) { "InChI=1BB/" } else { "InChI=1S/" });
     // formula
     let mut groups: Vec<(usize, &Component)> = Vec::new();
     for c in &built {
