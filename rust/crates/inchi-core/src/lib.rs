@@ -152,7 +152,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             let a = &atoms_in[i];
             a.charge == -1 && matches!(a.el_number, 8 | 16) && a.valence == 1 && a.radical == 0 && {
                 let c = &atoms_in[a.neighbor[0] as usize];
-                c.charge == 0 && (0..c.valence as usize).any(|k| c.bond_type[k] == 2 && matches!(atoms_in[c.neighbor[k] as usize].el_number, 8 | 16))
+                c.charge == 0 && (0..c.valence as usize).any(|k| c.bond_type[k] == 2 && (matches!(atoms_in[c.neighbor[k] as usize].el_number, 8 | 16) || (a.el_number == 8 && matches!(atoms_in[c.neighbor[k] as usize].el_number, 6 | 7))))
             }
         };
         let n_acid = charged.iter().filter(|&&i| acid_anion(i)).count();
