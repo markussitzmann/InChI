@@ -635,7 +635,6 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         let mut undef_ranks: Vec<u16> = Vec::new();
         let mut undef_uncertain = false;
         let mut imine_bonds: Vec<(u16, u16)> = Vec::new();
-        let mut ep_skipped = false;
         let mut ring_pair_ranks: Vec<u16> = Vec::new();
         let mut ring_pair_locals: Vec<(u16, usize)> = Vec::new();
         let mut bstereo: Vec<(u16, u16, i8)> = Vec::new();
@@ -1088,9 +1087,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         is_ep(local[&lx]) // only a mobile-H endpoint on the bond atom itself disturbs the parity
                     };
                     if !tgroups.is_empty() && (ep_near(ia) || ep_near(ib)) {
-                        // C gives no stereo to a bond whose atom is a mobile-H endpoint; if another bond keeps its stereo in the same
-                        // molecule our groups may be incomplete (mcule #10645), so that combination refuses below
-                        ep_skipped = true;
+                        // C gives no stereo to a bond whose atom is a mobile-H endpoint
                         continue;
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
@@ -1116,9 +1113,6 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             };
             if bstereo.len() >= 2 && sym_conflict && tgroups.iter().any(|t| t.endpoints.iter().any(|&e| (0..m).filter(|&x| st_symm.len() == m && st_symm[x] == st_symm[e]).count() > 1)) {
                 { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO sym-ep+bonds {}", line!()); } return Err(Unsupported::Stereo) };
-            }
-            if ep_skipped && !bstereo.is_empty() {
-                { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO ep-skip+bond {}", line!()); } return Err(Unsupported::Stereo) };
             }
             if sym_ends > 0 && ((sym_ends > 1 && sym_ring_eq) || !stereo.is_empty() || (!bstereo.is_empty() && tgroups.iter().any(|t| t.endpoints.iter().any(|&e| st_symm.len() == m && (0..m).filter(|&x| st_symm[x] == st_symm[e]).count() > 1))) || members.iter().any(|&g| { let x = &atoms_in[idx[g]]; (0..x.valence as usize).any(|k| x.bond_stereo[k] != 0) })) {
                 { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
