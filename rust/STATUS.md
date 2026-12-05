@@ -374,3 +374,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
 - 2026-12-05 (64, S-H centrepoint in the 1,3 pass, iteration 37, loop): the Rust atom data of #18602/#19843 agree with the C oracle (`c-oracle/dump_atoms`: S has h=1, cbv=5): the missing piece was the "S(IV) is no centrepoint" skip of the 1,3 pass (bond sum - valence < 2), which is
   not applied to a sulfur carrying an H (`HS(=O)(OH)NR`, `HS(=O)(=O)NR`): C registers `2 3 4` there (mcule #19843: `(H2,16,17,18)` with the S-H fixed). mcule_20000 18702 (+2), 0 mismatches; inchi.sdf-ext 434; full pubchem 61,209 unchanged, 0 mismatches; `cargo test` green.
   Next: NeedsBns(11) S(IV)=N (5 records: #1693, #3457, #5724, #9069, #17713), then d=4 N-O (18).
+- 2026-12-05 (65, S(IV)=N centrepoints, iteration 38, loop): an S(IV) with an =N neighbour (ring sulfilimide, e.g. mcule #5724 benzo-isothiazole `S1(C)N(H)..N=S1`) is a centrepoint of the 1,3 pass in C (trace `10 17`); the "S(IV) is no centrepoint" skip and the three "substituted sulfonamide N is no endpoint" skips (1,3 pass, endpoint loop, pair stage `skipped_s`) are off for it. The `s4n` refusal (NeedsBns(11)) is gone (the variable stays false).
+  mcule_20000 18704 (+2), 0 mismatches; inchi.sdf-ext 434; full pubchem 61,209 unchanged, 0 mismatches; `cargo test` green.
+  Left: #1693, #3457, #9069, #17713 (S(=N)... with acyl/aryl N substituents: check they now give a result or another refusal).
+  Next: remaining code-11 records, then d=4 N-O (18).
