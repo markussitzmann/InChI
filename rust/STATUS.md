@@ -316,3 +316,9 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   once O1/N3/N10 form a group, the ring bonds alternate and N3-C4-N5 becomes a 1,3 step through C4.
   mcule_20000 18556 (+58), 0 mismatches; inchi.sdf-ext 421 (+3), 0 mismatches; full pubchem (62,409) 59,979 matches (+63), 0 mismatches; `cargo test` green.
   Next: re-survey the NeedsBns(7) refusals (d=4 N-O, DEFER4) with the new numbers; the 4-pyridinol per-ring loop only if refusals of that kind remain.
+- 2026-12-05 (55, d=4 pairs between existing groups, iteration 28, loop): a d=4 pair whose ends already sit in two different groups is left unmerged (`skipped4`) instead of refused when no member of one group is directly bonded to a member of the other
+  (mcule #2108: lactam group `(H,13,14)` and the aminopyrimidine group `(H2,10,11,12)` joined by an enaminone path O=C-C=C-N: C does not merge them, no template fires).
+  The directly-bonded exception keeps #15401 refused: there C merges the groups of N7 and N8 (azole N-N in a 5-ring, trace `5990`) but the Rust alternating-path test fails for the pair (strict and with tautomeric bonds) because the
+  path has to pass through the group vertex of the C=O/N-H lactam (N8~O10 via C9); that needs the BNS flow with group vertices.
+  mcule_20000 18571 (+15), 0 mismatches; inchi.sdf-ext 421; full pubchem 59,983 matches (+4), 0 mismatches; `cargo test` green.
+  Next: re-survey NeedsBns(7) (DEFER4 and d=4 N-O remain); #15401's N-N-through-lactam merge needs the group-vertex alternating path.

@@ -400,7 +400,9 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                     if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("PAIR d={} {} {} pyr={} azo={} sp2={}", d, v1, v2, pyridinol, azole_exo, sp2_mid); }
                     pairs.push((v1, v2));
                 } else if d <= maxd {
-                    if d == 4 && ((group[v1] == 0 && group[v2] == 0) || (((group[v1] == 0 && at[v1].num_h == 0) || (group[v2] == 0 && at[v2].num_h == 0)) && (0..n).all(|x| group[x] == 0 || group[x] == group[v1] || group[x] == group[v2] || graph_dist(at, v1, x).min(graph_dist(at, v2, x)) > 5))) && !(0..n).any(|x| graph_dist(at, v1, x) + graph_dist(at, x, v2) <= 4 && (at[x].charge != 0 || at[x].z == 0)) {
+                    if d == 4 && ((group[v1] == 0 && group[v2] == 0) || (group[v1] != 0 && group[v2] != 0 && group[v1] != group[v2]
+                        // two groups with directly bonded members (azole N-N) may still be merged by C's 1,2 template: not understood
+                        && !(0..n).any(|x| group[x] == group[v1] && at[x].bonds.iter().any(|&(w, _)| group[w] == group[v2]))) || (((group[v1] == 0 && at[v1].num_h == 0) || (group[v2] == 0 && at[v2].num_h == 0)) && (0..n).all(|x| group[x] == 0 || group[x] == group[v1] || group[x] == group[v2] || graph_dist(at, v1, x).min(graph_dist(at, v2, x)) > 5))) && !(0..n).any(|x| graph_dist(at, v1, x) + graph_dist(at, x, v2) <= 4 && (at[x].charge != 0 || at[x].z == 0)) {
                         if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("SKIP4 {} {}", v1, v2); }
                         skipped4.push((v1, v2));
                         continue;
