@@ -366,3 +366,8 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   mcule_20000 18695 (+4), 0 mismatches; inchi.sdf-ext 434 (+3), 0 mismatches; full pubchem 61,209 unchanged, 0 mismatches; `cargo test` green.
   Tautomer refusals left on mcule: NeedsBns(3) 67 (charges), (7) 34 (d=4 N-O 18, d=3 N-O 6, ...), (12) 8 S-H hypervalent sulfur, (11) 5 S(IV)=N, (9) 1.
   Next: NeedsBns(12) (S(=O)(=O)... with H on S?) and (11), 8+5 records, then the d=4 N-O remainder.
+- 2026-12-05 (63, sulfur with an H as centrepoint, iteration 36, loop): a sulfur centrepoint that carries an implicit H (`HS(=O)(=O)NR`, `num_h > 0`) is no longer refused (`NeedsBns(12)`): C registers the N, both O as one group (`2 16 17` in mcule #11305) and the H on S stays fixed (`/h...17H`);
+  for such an S the rule "N-substituted sulfonamide N is no endpoint" is off (1,3 pass, endpoint scan and the pair stage's `skipped_s`). S with an odd bond-valence sum but `num_h == 0` stays refused (tried: letting them through gives 9 mcule and 3 ext mismatches).
+  mcule_20000 18700 (+5), 0 mismatches; inchi.sdf-ext 434; full pubchem 61,209 unchanged, 0 mismatches; `cargo test` green.
+  Left: mcule #18602 and #19843 look like the same pattern (C `(H,12,13)`, `(H2,16,17,18)`) but with `num_h == 0` in Rust's atom although C has the S-H: the atom's H count for an odd-valence S is not what `mol2atom` gives C there (check `dump_atoms` for #19843) — next.
+  Next: compare `num_h` of those S atoms with the C oracle (`c-oracle/dump_atoms`), then NeedsBns(11) S(IV)=N (5 records), then d=4 N-O (18).
