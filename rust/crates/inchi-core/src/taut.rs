@@ -122,6 +122,21 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
         let snapshot = (group.clone(), taut_bond.len());
     // C's 1,3 pass counts alternating (aromatic) bonds like tautomeric ones when it collects the endpoints of a centrepoint
     let alt13 = alt_bond_set(at, &group.iter().map(|&g| g != 0).collect::<Vec<bool>>());
+    // ... but not in a ring system with a phosphorus atom (P(V)=N rings are no alternating systems in C)
+    let p_ring: Vec<bool> = {
+        let mut r = vec![false; n];
+        let mut st: Vec<usize> = (0..n).filter(|&x| at[x].z == 15 && at[x].bonds.iter().any(|&(w, _)| is_ring_bond(at, x, w))).collect();
+        for &x in &st { r[x] = true; }
+        while let Some(x) = st.pop() {
+            for &(w, _) in &at[x].bonds {
+                if !r[w] && is_ring_bond(at, x, w) {
+                    r[w] = true;
+                    st.push(w);
+                }
+            }
+        }
+        r
+    };
     for i in 0..n {
         if endpoint_info(at, i).is_none() {
             continue;
@@ -158,7 +173,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             let mut diff = -1i32;
             let mut ngroup = n + 1;
             for &(e, bt2) in &at[z].bonds {
-                let taut = is_taut(&taut_bond, z, e) || alt13.contains(&(z.min(e), z.max(e)));
+                let taut = is_taut(&taut_bond, z, e) || (alt13.contains(&(z.min(e), z.max(e))) && !p_ring[z] && !p_ring[e]);
                 let non_taut = !taut;
                 if non_taut && bt2 != 1 && bt2 != 2 {
                     continue;

@@ -270,3 +270,8 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   With the final skipped3 check kept: mcule_20000 18391 (+7), 1 mismatch (#18181); inchi.sdf-ext 415, pubchem slice 4377/4463 unchanged; `cargo test` green.
   With the check dropped: 18493 but 5 mismatches (#5130 #5757 #15672 #18181 tie-break family, and new #14022).
   Next: #14022 with the C trace, then the tie-break family.
+- 2026-12-05 (47, BNS/ring-alternation port, iteration 20, loop): the alternating-bond rule of iteration 19 is not applied to ring systems that contain a phosphorus atom (`p_ring`): mcule #14022 (1,3,5-triazaphosphinine with P=N, N=C, C=N)
+  is no alternating ring in C (C registers only `8 10`, the amidine N=C-NHEt), while Rust's alternation set ran through the P ring and joined the ring N atoms.
+  With the final skipped3 check kept nothing changes: mcule_20000 18391, 1 mismatch (#18181); inchi.sdf-ext 415; pubchem slice 4377/4463; `cargo test` green.
+  With the check dropped: 18493 (+102) and 4 mismatches, all of the numbering tie-break family (#5130 #5757 #15672 #18181); no tautomer-grouping mismatch is left in mcule_20000, inchi.sdf-ext is 418 with no mismatch.
+  Next: the layer-aware canonical tie-break for #5130/#5757/#15672/#18181 (same groups as C, other numbering: probably the tautomeric-group vertex in the canonical ranking), after that drop the skipped3 check.
