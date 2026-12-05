@@ -116,6 +116,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
     // tautomeric and the 1,3 pass then sees them
     'outer: for round in 0..3 {
     skipped3.clear();
+    let mut tro_marks: Vec<(usize, usize)> = Vec::new();
     // C repeats the 1,3 search while it keeps changing groups or tautomeric bonds
     for _pass in 0..8 {
         let snapshot = (group.clone(), taut_bond.len());
@@ -275,7 +276,13 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 continue;
             }
             // the 1,4 ring template of C does not use the alternating-path search: its own alternation test decides
-            if graph_dist(at, v1, v2) == 3 && (tropolone_template(at, &group, &altset_r, &taut_bond, v1, v2) || tropolone_template(at, &group, &altset_r, &taut_bond, v2, v1)) {
+            if graph_dist(at, v1, v2) == 3 && {
+                let m = tropolone_template(at, &group, &altset_r, &taut_bond, v1, v2).or_else(|| tropolone_template(at, &group, &altset_r, &taut_bond, v2, v1));
+                if let Some(e) = &m {
+                    tro_marks.extend(e.iter().copied());
+                }
+                m.is_some()
+            } {
                 pairs.push((v1, v2));
                 continue;
             }
@@ -344,7 +351,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 let tro = d == 3 && {
                     let flex: Vec<bool> = group.iter().map(|&g| g != 0).collect();
                     let altset = alt_bond_set(at, &flex);
-                    tropolone_template(at, &group, &altset, &taut_bond, v1, v2) || tropolone_template(at, &group, &altset, &taut_bond, v2, v1)
+                    tropolone_template(at, &group, &altset, &taut_bond, v1, v2).is_some() || tropolone_template(at, &group, &altset, &taut_bond, v2, v1).is_some()
                 };
                 if d <= mergd || sp2_mid || pyridinol || azole_exo || p_mid || s_mid || tro {
                     if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("PAIR d={} {} {} pyr={} azo={} sp2={}", d, v1, v2, pyridinol, azole_exo, sp2_mid); }
@@ -406,6 +413,9 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
     }
     if round < 2 {
         let before = taut_bond.len();
+        for &(x, y) in &tro_marks {
+            taut_bond.insert((x.min(y), x.max(y)));
+        }
         for &(a, b) in &pairs {
             if graph_dist(at, a, b) == 1 {
                 // bonds of the 5-membered rings through the bond a-b
@@ -939,7 +949,7 @@ pub(crate) fn are_alt_bonds_j(bonds: &[u8]) -> u8 {
 
 /// 1,4 shift in a 5-/7-membered ring (`nGet14TautIn5/7MembAltRing` -> `Check7MembTautRing`): endpoints `o1`, `o2` hang on adjacent
 /// ring atoms A, B (outside the ring system), and the bonds o1-A, the ring path A..B the long way round, B-o2 alternate.
-fn tropolone_template(at: &[TAtom], group: &[usize], altset: &std::collections::HashSet<(usize, usize)>, taut: &std::collections::HashSet<(usize, usize)>, o1: usize, o2: usize) -> bool {
+fn tropolone_template(at: &[TAtom], group: &[usize], altset: &std::collections::HashSet<(usize, usize)>, taut: &std::collections::HashSet<(usize, usize)>, o1: usize, o2: usize) -> Option<Vec<(usize, usize)>> {
     let kind = |a: usize, b: usize| -> u8 {
         if taut.contains(&(a.min(b), a.max(b))) {
             8
@@ -949,7 +959,7 @@ fn tropolone_template(at: &[TAtom], group: &[usize], altset: &std::collections::
             at[a].bonds.iter().find(|&&(w, _)| w == b).map_or(0, |&(_, k)| k)
         }
     };
-    let (Some(e1), Some(e2)) = (endpoint_info(at, o1), endpoint_info(at, o2)) else { return false };
+    let (Some(e1), Some(e2)) = (endpoint_info(at, o1), endpoint_info(at, o2)) else { return None };
     #[allow(clippy::too_many_arguments)]
     fn walk(at: &[TAtom], b: usize, v: usize, left: usize, path: &mut Vec<usize>, o1: usize, o2: usize, out: &mut Vec<Vec<usize>>) {
         if left == 0 {
@@ -1015,12 +1025,15 @@ fn tropolone_template(at: &[TAtom], group: &[usize], altset: &std::collections::
                     if (j == 1 && ((!ep2 && !e2.donor) || (!ep1 && !acc(&e1)))) || (j == 2 && ((!ep2 && !acc(&e2)) || (!ep1 && !e1.donor))) {
                         continue;
                     }
-                    return true;
+                    let mut edges = vec![(o1, a)];
+                    edges.extend(path.windows(2).map(|w| (w[0], w[1])));
+                    edges.push((b, o2));
+                    return Some(edges);
                 }
             }
         }
     }
-    false
+    None
 }
 
 fn tropolone_like(at: &[TAtom], a: usize, b: usize) -> bool {

@@ -249,3 +249,8 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   the BNS flow with group vertices. Caller conditions not yet ported: ring atoms A/B `bIsCenterPointStrict`, valence 3, not yet an endpoint, bond A-B single/taut/alt, path atoms centrepoints.
   Dropping the final skipped3 check now gives 18481 with 11 mismatches (#5130 #5216 #5757 #7047 #7271 #9936 #10929 #12825 #14894 #15672 + #18181); #5130/#5757/#15672/#18181 are the numbering tie-break family.
   Next: look at #5216 and #7271 (new with this change) and the under-merge records #9936/#10929/#12825 with the C trace.
+- 2026-12-05 (43, BNS/ring-alternation port, iteration 16): `tropolone_template` returns the bonds of the chain it matched (o1-A, the ring path, B-o2); they are marked tautomeric like C's `SetTautomericBonds(BondPos)`
+  and trigger another round of the 1,3 pass. mcule #5216 (7-ring: `{N4,N5,O1}` then the 1,3 pass joins `N19` through C2=O1) and #7271 now follow C once the skipped-pair check is dropped.
+  mcule_20000 18369 (+3), 1 mismatch (#18181); inchi.sdf 415, pubchem slice 9780, alex_clark 204 unchanged; `cargo test` green.
+  With the final skipped3 check dropped: 18483 (+114) but 9 mismatches left: #5130 #5757 #15672 #18181 (numbering tie-break family), #7047 and #14894 (over-merge), #9936 #10929 #12825 (under-merge).
+  Next: these 5 non-tie-break records with the C trace: #14894 (Rust adds N23, C registers `15 23` only), #7047 (C: no group), #9936 (`10 14 15` three endpoints), #10929, #12825 (four 1,3 steps).
