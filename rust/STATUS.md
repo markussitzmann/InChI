@@ -378,3 +378,5 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   mcule_20000 18704 (+2), 0 mismatches; inchi.sdf-ext 434; full pubchem 61,209 unchanged, 0 mismatches; `cargo test` green.
   Left: #1693, #3457, #9069, #17713 (S(=N)... with acyl/aryl N substituents: check they now give a result or another refusal).
   Next: remaining code-11 records, then d=4 N-O (18).
+- 2026-12-05 (66, survey, iteration 39, loop; no code change): code-11 leftovers: #1693 now gives a (matching) result; #3457, #9069, #17713 are refused by the Stereo stage, not the tautomer one. The d=4 N-O refusals (18 mcule) are hydroxy-pyrazoles/thiadiazole-ols (#2760 `N1N=C(C)C(R)=C1O`, C: `(H2,8,9,12)`; #2235) where the C trace (`build_c_trace.sh`) prints no `RegisterEndPoints` line for the final group at all: they come from the BNS-based path (`ichi_bns.c`), not the 1,3/ring templates, so they need that stage ported rather than another rule.
+  Next: either port the BNS-based group search for these, or switch to the Stereo refusals (654 on mcule, the largest class).
