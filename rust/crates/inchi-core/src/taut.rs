@@ -353,7 +353,28 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                     let altset = alt_bond_set(at, &flex);
                     tropolone_template(at, &group, &altset, &taut_bond, v1, v2).is_some() || tropolone_template(at, &group, &altset, &taut_bond, v2, v1).is_some()
                 };
-                if d <= mergd || sp2_mid || pyridinol || azole_exo || p_mid || s_mid || tro {
+                // C's 1,2 template needs a 5-membered ring through the bond (nGet12TautIn5MembAltRing, DFS cycle length 5)
+                let ring5 = |a: usize, b: usize| -> bool {
+                    fn walk(at: &[TAtom], a: usize, v: usize, path: &mut Vec<usize>) -> bool {
+                        if path.len() == 5 {
+                            return at[v].bonds.iter().any(|&(w, _)| w == a);
+                        }
+                        for &(w, _) in &at[v].bonds {
+                            if !path.contains(&w) {
+                                path.push(w);
+                                let r = walk(at, a, w, path);
+                                path.pop();
+                                if r {
+                                    return true;
+                                }
+                            }
+                        }
+                        false
+                    }
+                    walk(at, a, b, &mut vec![a, b])
+                };
+                let d1_ok = d > mergd || ring5(v1, v2);
+                if (d <= mergd && d1_ok) || sp2_mid || pyridinol || azole_exo || p_mid || s_mid || tro {
                     if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("PAIR d={} {} {} pyr={} azo={} sp2={}", d, v1, v2, pyridinol, azole_exo, sp2_mid); }
                     pairs.push((v1, v2));
                 } else if d <= maxd {

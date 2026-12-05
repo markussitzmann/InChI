@@ -254,3 +254,8 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   mcule_20000 18369 (+3), 1 mismatch (#18181); inchi.sdf 415, pubchem slice 9780, alex_clark 204 unchanged; `cargo test` green.
   With the final skipped3 check dropped: 18483 (+114) but 9 mismatches left: #5130 #5757 #15672 #18181 (numbering tie-break family), #7047 and #14894 (over-merge), #9936 #10929 #12825 (under-merge).
   Next: these 5 non-tie-break records with the C trace: #14894 (Rust adds N23, C registers `15 23` only), #7047 (C: no group), #9936 (`10 14 15` three endpoints), #10929, #12825 (four 1,3 steps).
+- 2026-12-05 (44, BNS/ring-alternation port, iteration 17): the directly-bonded endpoint merge (`d <= mergd`, Rust's version of the pyrazole template `nGet12TautIn5MembAltRing`) now requires the bond to lie in a
+  5-membered ring (C's DFS looks for a cycle of length 5). mcule #14894 (benzotriazepine, 7-ring N23-N24 next to an amidine group) showed the old rule merged N-N pairs in any ring size.
+  No change in the current numbers (mcule_20000 18369, 1 mismatch #18181; inchi.sdf 415, pubchem slice 9780, alex_clark 204; `cargo test` green), but with the final skipped3 check dropped #14894 is right:
+  18483 with 8 mismatches (#5130 #5757 #15672 #18181 tie-break family; #7047 over-merge via the 4-pyridinol rule `PAIR d=4 pyr=true`; #9936 #10929 #12825 under-merge).
+  Next: #7047 (C: no group at all, Rust merges (5,22) with `pyridinol_pair`: check `Check6MembTautRing` pre-conditions against the C trace, there is none = template did not fire) and the three under-merges.
