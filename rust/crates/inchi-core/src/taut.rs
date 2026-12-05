@@ -333,7 +333,12 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             }
             let strict = alt_path(at, &capv, &group, false, None, v1, v2, v1, true, &mut used, &mut seen, 64);
             // a directly bonded pair in a 5-ring with one end in a group: C's 1,2 template also sees the path through the group vertex (lactam N-H/C=O)
-            if strict || (graph_dist(at, v1, v2) == 1 && group[v2] != 0 && group[v1] == 0 && bond_in_5ring(at, v1, v2) && {
+            // the 4-pyridinol ring rule of C does not use the alternating-path search either (Check6MembTautRing has its own alternation test)
+            let pyr_standalone = graph_dist(at, v1, v2) == 4 && {
+                let fl: Vec<bool> = group.iter().map(|&g| g != 0).collect();
+                pyridinol_pair(at, v1, v2, &fl) || pyridinol_pair(at, v2, v1, &fl)
+            };
+            if strict || pyr_standalone || (graph_dist(at, v1, v2) == 1 && group[v2] != 0 && group[v1] == 0 && bond_in_5ring(at, v1, v2) && {
                 let mut u2: Vec<(usize, usize)> = Vec::new();
                 let mut s2 = vec![false; n];
                 s2[v1] = true;
@@ -455,7 +460,11 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                     }
                     pairs.push((v1, v2));
                 } else if d <= maxd {
-                    if d == 4 && ((group[v1] == 0 && group[v2] == 0) || (group[v1] != 0 && group[v2] != 0 && group[v1] != group[v2]
+                    if d == 4 && ((group[v1] == 0 && group[v2] == 0) || ((group[v1] == 0) != (group[v2] == 0) && {
+                        // the free end must not be a 1,3 neighbour of a group member (the ring rule may merge the groups first, then the 1,3 pass takes it: mcule #17550)
+                        let free = if group[v1] == 0 { v1 } else { v2 };
+                        !(0..n).any(|x| group[x] != 0 && graph_dist(at, free, x) == 2)
+                    }) || (group[v1] != 0 && group[v2] != 0 && group[v1] != group[v2]
                         // two groups with directly bonded members (azole N-N) may still be merged by C's 1,2 template: not understood
                         && !(0..n).any(|x| group[x] == group[v1] && at[x].bonds.iter().any(|&(w, _)| group[w] == group[v2]))) || (((group[v1] == 0 && at[v1].num_h == 0) || (group[v2] == 0 && at[v2].num_h == 0)) && (0..n).all(|x| group[x] == 0 || group[x] == group[v1] || group[x] == group[v2] || graph_dist(at, v1, x).min(graph_dist(at, v2, x)) > 5))) && !(0..n).any(|x| graph_dist(at, v1, x) + graph_dist(at, x, v2) <= 4 && (at[x].charge != 0 || at[x].z == 0)) {
                         if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("SKIP4 {} {}", v1, v2); }
@@ -983,7 +992,7 @@ fn pyridinol_core(at: &[TAtom], n: usize, o: usize, p: usize, x: u8, flex: &[boo
             return false;
         }
     }
-    if x == 1 { at[o].num_h >= 1 } else { at[n].num_h >= 1 }
+    if x == 1 { at[o].num_h >= 1 || flex[o] } else { at[n].num_h >= 1 || flex[n] }
 }
 
 /// A 6-membered ring holding a ring NH (valence 2, one H) and a ring =N- together with a ring

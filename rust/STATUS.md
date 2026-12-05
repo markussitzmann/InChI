@@ -333,3 +333,10 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   following d=3 N-O pair (N-N-C=O) no longer hits the guard. The 5-ring condition matters: without it hydrazine N-N (InChI_TestSet_ext #1545) was merged.
   mcule_20000 18604 (+9), 0 mismatches; inchi.sdf-ext 421; full pubchem 59,991 matches (+1), 0 mismatches; `cargo test` green.
   Still open: #15401 (both N-N ends already in groups: the group-aware search failed for it), d=4 N-O (42), d=4 O-O (9), charges (NeedsBns(3): 129).
+- 2026-12-05 (58, 4-pyridinol rule without the alternating-path search, iteration 31, loop): (a) the 4-pyridinol test runs on its own for every d=4 donor/acceptor pair (`pyr_standalone`), like the 1,4 template, instead of only inside the alt_path branch;
+  (b) its final donor test accepts a group member as the ring N / oxygen (`flex[n]`, `flex[o]`: the mobile H of the lactam group counts), mcule #14021 (ring N8 in a group, C `5887 15 8`);
+  (c) a d=4 pair with exactly one end in a group is left unmerged unless the free end is a 1,3 neighbour of a group member (then the ring rule may merge first and the 1,3 pass takes the free end: #17550 `5887 23 3` then `3 21`).
+  mcule #3493/#10758/#10064/#11056/#17454 etc. (4-hydroxy-2-pyridones, 1,2,5-oxadiazinones, ...) follow C.
+  mcule_20000 18645 (+41), 0 mismatches; inchi.sdf-ext 421; full pubchem 61,209 (+18), 0 mismatches; `cargo test` green.
+  CORRECTION: the full-pubchem totals quoted in entries 50-57 were mis-summed; the per-slice numbers are right (61,191 before this entry), the "59,9xx" totals are wrong.
+  Still open: #15401 (both N-N ends in groups), #17550 (the ring rule for `O23,N3` in the pterin does not fire in Rust although the trace shows it), remaining d=4 N-O (~15), d=4 O-O, charges (NeedsBns(3): 129).
