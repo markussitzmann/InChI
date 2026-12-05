@@ -1104,7 +1104,15 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             }
             bstereo.sort_unstable();
             // symmetric mobile-H endpoints and two (or more) bond-stereo entries: C's numbering tie-break is not reproduced (mcule #19178)
-            if bstereo.len() >= 2 && tgroups.iter().any(|t| t.endpoints.iter().any(|&e| (0..m).filter(|&x| st_symm.len() == m && st_symm[x] == st_symm[e]).count() > 1)) {
+            let sym_conflict = st_symm.len() != m || {
+                // equal bond classes with different parities: which half gets which number depends on C's tie-break
+                let cls = |r: u16| (0..m).find(|&l| c.canon_rank[l] == r).map(|l| st_symm[l]);
+                bstereo.iter().enumerate().any(|(x, &(a1, b1, p1))| bstereo.iter().skip(x + 1).any(|&(a2, b2, p2)| {
+                    let (c1, c2) = ((cls(a1), cls(b1)), (cls(a2), cls(b2)));
+                    p1 != p2 && (c1 == c2 || (c1.0 == c2.1 && c1.1 == c2.0))
+                }))
+            };
+            if bstereo.len() >= 2 && sym_conflict && tgroups.iter().any(|t| t.endpoints.iter().any(|&e| (0..m).filter(|&x| st_symm.len() == m && st_symm[x] == st_symm[e]).count() > 1)) {
                 { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO sym-ep+bonds {}", line!()); } return Err(Unsupported::Stereo) };
             }
             if ep_skipped && !bstereo.is_empty() {
