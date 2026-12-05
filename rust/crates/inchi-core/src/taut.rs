@@ -167,7 +167,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             }
             // N(=O)=O is normalised to the charge-separated form first
             if at[z].z == 7 && at[z].bonds.iter().map(|b| b.1 as i32).sum::<i32>() > 3 {
-                return Err(NeedsBns(5));
+                continue; // N-oxide/nitro N is N+ with O- in C: no centrepoint (mcule #11069, #11866)
             }
             let mut n_poss_mobile = 0;
             let mut n_donor = 0;

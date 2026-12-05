@@ -104,6 +104,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     let mut owned: Vec<InpAtom> = atoms_in.to_vec();
     let mut p_total = 0i32;
     let mut imin_applied = false;
+    let mut imin_reach = false;
     let mut imin_bonds: Vec<(usize, usize)> = Vec::new();
     let mut betaine = false;
     let mut dead_h = vec![false; atoms_in.len()];
@@ -194,6 +195,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 let mut donors: Vec<usize> = found.iter().map(|p| *p.last().unwrap()).collect();
                 donors.sort_unstable();
                 donors.dedup();
+                imin_reach = !donors.is_empty();
                 let n_donor_atoms = atoms_in.iter().filter(|x| matches!(x.el_number, 7 | 8 | 16) && x.charge == 0 && x.num_h >= 1).count();
                 // a single donor atom in the whole molecule: with several, C merges the mobile-H groups across the cation (not reproduced)
                 let others_isolated = atoms_in.iter().enumerate().all(|(x, xa)| {
@@ -228,7 +230,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 }
             }
         }
-        if !betaine && !imin_applied && charged.len() == 1 && n_onium == 1 {
+        if !betaine && !imin_applied && !imin_reach && charged.len() == 1 && n_onium == 1 {
             // quaternary ammonium plus a carboxylic-type acid: C moves the proton (zwitterion, /p+1)
             let ni = charged[0];
             let a = &atoms_in[ni];

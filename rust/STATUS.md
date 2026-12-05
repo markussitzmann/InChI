@@ -360,3 +360,9 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   Still refused (charges, 1,309 mcule records): cations with amide/carbamate N-H or t-group donors (C removes an H from the group: #4235 `(H,9,12)` vanishes, #4416 `(H,12,14)` stays), pyridinium + hydrazine NH-NH (#3668: one NH reachable, the other in a group),
   S+ (7), P+ (3), nitrone/N-oxide zwitterions N+ O- (8).
   Next: decide which H leaves a cation's t-group (needs the BNS charge-moving logic: `ichi_bns.c` `RemoveRadEndpoints`/`bMoveProton`?), or move to another refusal class (OddBond 118, Metal 108, Stereo 654: biggest).
+- 2026-12-05 (62, N-oxide centrepoints, iteration 35, loop): a pentavalent N (N-oxide drawn `N(=O)` in a ring, nitro `N(=O)=O`, or a cation with valence 4) is no centrepoint of the 1,3 pass any more (it was `NeedsBns(5)`): C works on the charge-separated form N+ O- where
+  the N does not take part (mcule #11069 `O=N1=C(N)N=CC=C1N`: only the amidine `4 5` is registered; #11866, #13980). The acid rule for onium cations is skipped when the iminium search found a donor on an alternating path but did not apply
+  (`imin_reach`): mcule #12428 (aminopyridazinium + COOH: C removes the amino H, keeps `(H,19,20)`).
+  mcule_20000 18695 (+4), 0 mismatches; inchi.sdf-ext 434 (+3), 0 mismatches; full pubchem 61,209 unchanged, 0 mismatches; `cargo test` green.
+  Tautomer refusals left on mcule: NeedsBns(3) 67 (charges), (7) 34 (d=4 N-O 18, d=3 N-O 6, ...), (12) 8 S-H hypervalent sulfur, (11) 5 S(IV)=N, (9) 1.
+  Next: NeedsBns(12) (S(=O)(=O)... with H on S?) and (11), 8+5 records, then the d=4 N-O remainder.
