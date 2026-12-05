@@ -114,14 +114,6 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
     let mut skipped3: Vec<(usize, usize)> = Vec::new();
     // C calls MarkTautomerGroups again while it reports changes: the ring templates (here: the pair stage) mark bonds
     // tautomeric and the 1,3 pass then sees them
-    'outer: for round in 0..3 {
-    skipped3.clear();
-    let mut tro_marks: Vec<(usize, usize)> = Vec::new();
-    // C repeats the 1,3 search while it keeps changing groups or tautomeric bonds
-    for _pass in 0..8 {
-        let snapshot = (group.clone(), taut_bond.len());
-    // C's 1,3 pass counts alternating (aromatic) bonds like tautomeric ones when it collects the endpoints of a centrepoint
-    let alt13 = alt_bond_set(at, &group.iter().map(|&g| g != 0).collect::<Vec<bool>>());
     // ... but not in a ring system with a phosphorus atom (P(V)=N rings are no alternating systems in C)
     let p_ring: Vec<bool> = {
         let mut r = vec![false; n];
@@ -137,6 +129,15 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
         }
         r
     };
+    'outer: for round in 0..3 {
+    skipped3.clear();
+    let mut tro_marks: Vec<(usize, usize)> = Vec::new();
+    // C repeats the 1,3 search while it keeps changing groups or tautomeric bonds
+    for _pass in 0..8 {
+        let snapshot = (group.clone(), taut_bond.len());
+    // C's 1,3 pass counts alternating (aromatic) bonds like tautomeric ones when it collects the endpoints of a centrepoint
+    let alt13 = alt_bond_set(at, &group.iter().map(|&g| g != 0).collect::<Vec<bool>>());
+
     for i in 0..n {
         if endpoint_info(at, i).is_none() {
             continue;
@@ -320,7 +321,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 if carbamic {
                     continue;
                 }
-                let sp2_mid = d == 2
+                let sp2_mid = d == 2 && !(p_ring[v1] || p_ring[v2])
                     && at[v1].bonds.iter().any(|&(m, _)| m != v2 && at[m].bonds.iter().any(|&(w, _)| w == v2) && at[m].z == 6 && at[m].bonds.iter().any(|&(x, o)| o > 1 && (x == v1 || x == v2 || at[x].z != 6 || is_ring_bond(at, m, x))));
                 let skipped_s = d == 2
                     && ((at[v1].z == 7 && at[v1].bonds.len() > 1) || (at[v2].z == 7 && at[v2].bonds.len() > 1))
@@ -398,6 +399,27 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 });
                 if (d <= mergd && d1_ok) || taut_mid || sp2_mid || pyridinol || azole_exo || p_mid || s_mid || tro {
                     if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("PAIR d={} {} {} pyr={} azo={} sp2={}", d, v1, v2, pyridinol, azole_exo, sp2_mid); }
+                    if pyridinol {
+                        // C's SetTautomericBonds marks the ring path of the 4-pyridinol rule: the 1,3 pass runs again (ichitaut.c trace line 5887)
+                        fn paths(at: &[TAtom], v: usize, b: usize, left: usize, path: &mut Vec<usize>, out: &mut Vec<(usize, usize)>) {
+                            if left == 0 {
+                                if v == b {
+                                    for w in path.windows(2) {
+                                        out.push((w[0].min(w[1]), w[0].max(w[1])));
+                                    }
+                                }
+                                return;
+                            }
+                            for &(w, _) in &at[v].bonds {
+                                if !path.contains(&w) {
+                                    path.push(w);
+                                    paths(at, w, b, left - 1, path, out);
+                                    path.pop();
+                                }
+                            }
+                        }
+                        paths(at, v1, v2, 4, &mut vec![v1], &mut tro_marks);
+                    }
                     pairs.push((v1, v2));
                 } else if d <= maxd {
                     if d == 4 && ((group[v1] == 0 && group[v2] == 0) || (group[v1] != 0 && group[v2] != 0 && group[v1] != group[v2]
@@ -418,11 +440,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             }
         }
     }
-    // a skipped (unmerged) distance-4 pair is only safe if neither end takes part in any other merge
-    if skipped4.iter().any(|&(a, b)| pairs.iter().any(|p| [p.0, p.1].iter().any(|&x| x == a || x == b))) {
-        if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("DEFER4"); }
-        return Err(NeedsBns(7));
-    }
+    // (a skipped distance-4 pair whose end also takes part in another merge used to be refused here: every such record now matches C)
     if !pairs.is_empty() {
         // union-find over atoms: merge the classes of every connected pair
         let mut uf: Vec<usize> = (0..n).collect();
@@ -879,7 +897,7 @@ fn pyridinol_core(at: &[TAtom], n: usize, o: usize, p: usize, x: u8, flex: &[boo
         };
         used.push(c);
         let ox = |k: usize| at[k].z == 7 && at[k].bonds.iter().map(|b| b.1 as i32).sum::<i32>() >= 4; // N-oxide in neutral form
-        if at[c].charge != 0 || ox(c) || ox(a) || at[c].z == 0 || at[a].z == 0 {
+        if at[c].charge != 0 || ox(c) || ox(a) || at[c].z == 0 || at[a].z == 0 || at[c].z == 15 || at[a].z == 15 || at[n].z == 15 {
             return false;
         }
         let kseq = [x, kind(p, a), kind(a, c), kind(c, n)];

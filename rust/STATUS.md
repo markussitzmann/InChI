@@ -322,3 +322,9 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   path has to pass through the group vertex of the C=O/N-H lactam (N8~O10 via C9); that needs the BNS flow with group vertices.
   mcule_20000 18571 (+15), 0 mismatches; inchi.sdf-ext 421; full pubchem 59,983 matches (+4), 0 mismatches; `cargo test` green.
   Next: re-survey NeedsBns(7) (DEFER4 and d=4 N-O remain); #15401's N-N-through-lactam merge needs the group-vertex alternating path.
+- 2026-12-05 (56, DEFER4 dropped, pyridinol path marking, iteration 29, loop): (a) the refusal "a skipped d=4 pair whose end takes part in another merge" (`DEFER4`) is gone; (b) a pair merged by the 4-pyridinol rule marks every bond on the length-4 paths
+  between its ends tautomeric (C's `SetTautomericBonds`, trace line 5887) and the 1,3 pass runs again (mcule #10156: C `1 5` by the ring rule, then `5 7` through the now alternating C6); (c) P(V) ring systems are not alternating in C:
+  `sp2_mid` is off when either end lies in a ring system with a P atom (`p_ring`, hoisted out of the pass loop), and `pyridinol_core` refuses P as the ring N or on the ring path (P as the oxo-bearing atom is fine: mcule #10815,
+  phenophosphazine `P(=O)H`, C merges `O,N` by the ring rule; #14022 is the P-on-the-path case).
+  mcule_20000 18595 (+24), 0 mismatches; inchi.sdf-ext 421; full pubchem 59,990 matches (+7), 0 mismatches; `cargo test` green.
+  Next: re-survey NeedsBns(7) (d=4 N-O, d=3 N-O left) and the charge classes (NeedsBns(3): 129 records).
