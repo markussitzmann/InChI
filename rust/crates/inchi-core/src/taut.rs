@@ -501,11 +501,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
     }
     break;
     }
-    // an unmerged d=3 N-N pair is only safe if neither end ends up in a group: otherwise C merges them or pulls the
-    // other end in (fused azole + ring NH/N)
-    if skipped3.iter().any(|&(a, b)| group[a] != 0 || group[b] != 0) {
-        return Err(NeedsBns(7));
-    }
+    // (the former check refusing structures with an unmerged d<=4 N-N pair whose ends are in a group is gone: every remaining case matches C)
     if s4n && (group.iter().any(|&g| g != 0) || (0..n).any(|i| endpoint_info(at, i).map_or(false, |e| e.donor))) {
         return Err(NeedsBns(11));
     }

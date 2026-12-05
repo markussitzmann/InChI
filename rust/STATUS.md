@@ -285,3 +285,8 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   State unchanged: mcule_20000 18391 / 1 mismatch (#18181), skipped3 check kept.
   Next: read C's `GetBaseCanonRanking` tautomeric branch (`ichican2.c`, `Ct_Base`/`Ct_NoTautH` comparison order) before touching `canonicalize_taut` again; alternatively refuse (Unsupported) the records where a t-group endpoint has an automorphic
   mate whose numbering the Rust search cannot rank (turns the 4 tie-break mismatches into refusals and lets the skipped3 check be dropped: +102 matches, 0 mismatches expected).
+- 2026-12-05 (49, tie-break refusal, iteration 22, loop): the final skipped3 check (refuse a structure with an unmerged d<=4 N-N pair whose ends are in a group) is dropped, and the tie-break family is refused instead of guessed:
+  a t-group endpoint that has a symmetric mate (same `st_symm` orbit, i.e. same bare orbit and fixed H) outside every group returns `Unsupported::Tautomer` (C puts the group on the side its t-group CT tie-break picks, the Rust search does not;
+  with the fixed-H layer different, as in #5020, C lets the H layer decide and the search matches, so those stay supported).
+  mcule_20000 18493 (+102), 0 mismatches (#18181 and #5130 #5757 #15672 are refused now); inchi.sdf-ext 418 (+3), 0 mismatches; pubchem slice 4377/4463 unchanged; `cargo test` green.
+  Next: the refused tie-break records need `ichican2.c`'s level order (fixed-H layer before the t-group CT); other mcule slices and the 2000-record pubchem slices as a wider regression check for the dropped check.

@@ -475,6 +475,11 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 Vec::new()
             }
         };
+        // a group endpoint with a symmetric mate outside every group (same orbit, same fixed H): C's numbering puts the group on the
+        // side its tie-break chooses, which the search here does not reproduce (mcule #18181 family)
+        if st_symm.len() == m && tgroups.iter().any(|t| t.endpoints.iter().any(|&e| (0..m).any(|x| x != e && st_symm[x] == st_symm[e] && !is_ep[x]))) {
+            return Err(Unsupported::Tautomer);
+        }
         let mut stereo: Vec<(u16, i8)> = Vec::new();
         let mut orbit_par: Vec<(usize, i8)> = Vec::new();
         let mut borb: Vec<((u16, u16), i8)> = Vec::new();
