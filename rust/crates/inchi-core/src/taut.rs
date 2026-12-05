@@ -104,7 +104,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
     }
     for a in at {
         let has_neg = at.iter().any(|x| x.charge < 0);
-        let betaine_ion = has_neg && (a.z == 7 && a.charge == 1 && a.num_h == 0 && a.bonds.len() == 4) || (matches!(a.z, 8 | 16) && a.charge == -1 && a.bonds.len() == 1 && a.num_h == 0);
+        let betaine_ion = has_neg && (a.z == 7 && a.charge == 1 && a.num_h == 0 && (a.bonds.len() >= 3)) || (matches!(a.z, 8 | 16) && a.charge == -1 && a.bonds.len() == 1 && a.num_h == 0);
         let quat = a.z == 7 && a.charge == 1 && a.num_h == 0 && a.bonds.len() == 4 && a.bonds.iter().all(|&(w, k)| k == 1 && at[w].z == 6);
         let onium_n = a.z == 7 && a.charge == 1 && a.num_h == 0 && a.bonds.len() >= 3 && !has_neg
             // C neutralises a cation with an acidic or mobile-H donor (`/p+1`, not reproduced): only isolated donors (no double bond next to them) are safe

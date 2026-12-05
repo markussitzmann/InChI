@@ -352,3 +352,11 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   the cation and prints `/p+1` after removing a proton from that group (mcule #668 #1983 #3668 #4235 #4416 ...): these stay refused.
   mcule_20000 18689 (+21), 0 mismatches; inchi.sdf-ext 431 (+1), 0 mismatches; full pubchem 61,209 unchanged, 0 mismatches; `cargo test` green.
   Next: the `/p+1` neutralisation by an acidic donor or a t-group member (about 40 mcule records: which H leaves, how the group is reported afterwards: `(H,9,12)` vanishes in #4235, `(H,12,14)` stays in #4416), then S+/P+ cations.
+- 2026-12-05 (61, onium cations with a carboxylic-type acid, iteration 34, loop): the existing zwitterion rule (quaternary ammonium + one acid O-H: the proton moves, `/p+1`) now takes any N+ onium without H whose neighbours are C or N
+  (aromatic iminium/azolium cations too, `quat_any`); the taut stage accepts such an onium with >= 3 heavy neighbours next to the created anion. The iminium neutralisation (alternating path to a donor) runs first and the acid rule is skipped
+  when it applied (ext #1160: enol OH conjugated with the cation: C removes that H, not an acid's). Input zwitterions with an iminium/aromatic cation stay refused (mcule #6819: C moves the iminium's OH proton onto the sulfonate), and
+  Si/B/P neighbours keep the old refusal (ext #2061 silanol: C keeps `/q+1`).
+  mcule_20000 18691 (+2), 0 mismatches (thiazolium-propanoic acid #668 and similar); inchi.sdf-ext 431; full pubchem 61,209; `cargo test` green.
+  Still refused (charges, 1,309 mcule records): cations with amide/carbamate N-H or t-group donors (C removes an H from the group: #4235 `(H,9,12)` vanishes, #4416 `(H,12,14)` stays), pyridinium + hydrazine NH-NH (#3668: one NH reachable, the other in a group),
+  S+ (7), P+ (3), nitrone/N-oxide zwitterions N+ O- (8).
+  Next: decide which H leaves a cation's t-group (needs the BNS charge-moving logic: `ichi_bns.c` `RemoveRadEndpoints`/`bMoveProton`?), or move to another refusal class (OddBond 118, Metal 108, Stereo 654: biggest).
