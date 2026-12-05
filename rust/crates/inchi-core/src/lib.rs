@@ -351,7 +351,10 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             _ => i32::MAX,
         };
         let n_oxo = (0..v).filter(|&k| a.bond_type[k] == 2 && atoms_in[a.neighbor[k] as usize].el_number == 8).count();
-        if (a.el_number == 7 && a.charge == 0 && hv > 3 && n_oxo == 0) || hv > max || (matches!(a.el_number, 9 | 17 | 35 | 53) && v > 1) {
+        // azide drawn as R-N=N#N (pentavalent central N): same connection table as R-N=N+=N-
+        let azide_mid = a.el_number == 7 && a.charge == 0 && v == 2 && hv == 5 && a.num_h == 0
+            && (0..2).all(|k| atoms_in[a.neighbor[k] as usize].el_number == 7) && a.bond_type[..2].iter().any(|&b| b == 2) && a.bond_type[..2].iter().any(|&b| b == 3);
+        if !azide_mid && ((a.el_number == 7 && a.charge == 0 && hv > 3 && n_oxo == 0) || hv > max || (matches!(a.el_number, 9 | 17 | 35 | 53) && v > 1)) {
             let _ = i;
             return Err(Unsupported::OddBond);
         }
