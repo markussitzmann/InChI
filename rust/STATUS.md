@@ -311,3 +311,8 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   trace lines `5887` (the 4-pyridinol/`Check6MembTautRing` rule, repeated per ring after each re-run of `MarkTautomerGroups`), `5990` (azole 1,2 template) and the 1,3 pass `4529` (e.g. #215: `2 3 11`, `3 5`, `5 11`, `8 9`, `9 11`).
   So the next step is not another guard: it needs the faithful `Check6MembTautRing` (BNS alternation on the ring system incl. already tautomeric bonds, `bExistsAnyAltPath` with group vertices) applied once per re-run of the 1,3 pass, as the 5-ring template already is.
   Next: port the per-ring 6-membered handler loop of `MarkTautomerGroups` (ichitaut.c ~5800-5900) so `pyridinol_pair` runs after every group change with tautomeric bonds marked; validate on #1775 (2-amino-pyrimidin-4-one: `5 10` after `1 3`/`3 5`) first, the smallest.
+- 2026-12-05 (54, 1,3 pass entry on alternating bonds, iteration 27, loop): the centrepoint entry test of the 1,3 pass now accepts an alternating bond to the centrepoint (`alt_bond_set`, not in a ring system with P), as C does
+  (`ichitaut.c` ~4388: bond type DOUBLE, ALTERN, ALT12NS or TAUTOM); iteration 19 had applied that only to the endpoint scan. mcule #1775 (2-amino-pyrimidin-4-one: C registers `1 3`, `1 3 10`, `3 5`, then the ring rule `5 10`):
+  once O1/N3/N10 form a group, the ring bonds alternate and N3-C4-N5 becomes a 1,3 step through C4.
+  mcule_20000 18556 (+58), 0 mismatches; inchi.sdf-ext 421 (+3), 0 mismatches; full pubchem (62,409) 59,979 matches (+63), 0 mismatches; `cargo test` green.
+  Next: re-survey the NeedsBns(7) refusals (d=4 N-O, DEFER4) with the new numbers; the 4-pyridinol per-ring loop only if refusals of that kind remain.

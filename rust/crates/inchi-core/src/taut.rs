@@ -143,7 +143,8 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
         }
         for &(z, bt) in &at[i].bonds {
             let ti = is_taut(&taut_bond, i, z);
-            if !(bt == 2 || ti) || !is_centerpoint(at[z].z) {
+            let alt_i = alt13.contains(&(i.min(z), i.max(z))) && !p_ring[i] && !p_ring[z];
+            if !(bt == 2 || ti || alt_i) || !is_centerpoint(at[z].z) {
                 continue;
             }
             if at[z].z == 16 && (at[z].num_h > 0 || at[z].bonds.iter().map(|b| b.1 as i32).sum::<i32>() % 2 == 1) {
