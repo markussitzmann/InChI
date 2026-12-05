@@ -226,3 +226,11 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   `cargo test` green. With the final skipped3 check dropped on top: 18470 but 10 mismatches (was 18): #5130 #5757 #7047 #9936 #10929 #11106 #12825 + 3 more; #979, #8618, #12162, #14894, #15181, #15672, #15867,
   #16081, #19036 are now right. Next: look at those residual cases with the C trace (they merge a plain =N-/N-H into a group where the 5-ring templates do not fire: probably the 6-ring/7-ring templates or
   the 1,3 pass over a ring with an exocyclic C=O), then drop the final check.
+- 2026-12-05 (40, BNS/ring-alternation port, iteration 13, evidence, no code change): classification of the 10 mcule records that stay wrong when the final skipped3 check is dropped (+114 matches pending):
+  (a) same groups as C but other numbering (the automorphic tie-break family of #18181/#883): #5130 `(H,21,23,24)` vs `(H,22,25,26)`, #5757, #15672: need the layer-aware canonical tie-break, not grouping;
+  (b) C merges one more endpoint through the 1,4 ring template in a 5-ring (`nGet14TautIn5MembAltRing` -> `Check7MembTautRing`, `TAUT_TROPOLONE_5`, ichitaut.c ~6238; i1/i2 adjacent ring atoms in a ring system of
+  >= 5 atoms, endpoints attached to them *outside* their ring system (`TAUT_RINGS_ATTACH_CHAIN`), bonds single/double/taut/alt, `nMobile` rule in both directions, then a DFS 5-cycle test): #11106 `(H,16,18,20)`
+  vs Rust `(H,18,20)`, #15181 `(H,20,22,23)` vs `(H,22,23)`; the Rust stand-in is `tropolone_like` + the `exo_end` d=3 guard;
+  (c) under-merges with a 3-endpoint 1,3 registration `10 14 15` (#9936), or 1,3 + 5-ring azole (#10929), or four 1,3 steps in a row (#12825 `(H,10,11,12,13)`): Rust's second/third 1,3 round misses a link;
+  (d) over-merges: #14894 (Rust adds N23 to `(H,21,22)`, C registers only `15 23` once) and #7047 (C has no group, Rust `(H,20,21)`).
+  Next: port `Check7MembTautRing`/`DFS_FindTautInARing` for the 5-ring 1,4 case faithfully (replaces `tropolone_like` for d=3), validate on #11106/#15181; then look at (c) with `scripts/build_c_trace.sh`.
