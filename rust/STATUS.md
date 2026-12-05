@@ -264,3 +264,9 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   With the final skipped3 check kept: mcule_20000 18384 (+14), 1 mismatch (#18181); inchi.sdf-ext 415, pubchem slice 4377/4463 unchanged; `cargo test` green.
   With the skipped3 check dropped: 18486 (+102 more) but 5 mismatches: #5130 #5757 #15672 #18181 (numbering tie-break family) and #10929 (under-merge, 1,3 + 5-ring azole); InChI_TestSet_ext 418 (+3), no mismatch. Check stays until the tie-break family or #10929 is solved.
   Next: #10929 with the C trace; then the layer-aware canonical tie-break for #5130/#5757/#15672/#18181.
+- 2026-12-05 (46, BNS/ring-alternation port, iteration 19, loop): the 1,3 pass collects the endpoints of a centrepoint like C (`ichitaut.c` ~4420): a bond in the alternating set (`alt_bond_set`, C's BOND_ALTERN) counts as
+  tautomeric ("tautomeric or alternating bond" branch: donor if group/H-donor, acceptor if neutral valence > valence), not as single/double. mcule #10929 (pyrazolo[3,4-b]pyridine: C registers `13 14` then `11 13`, the
+  pyridine N joins through the alternating C12-N11 bond) now follows C.
+  With the final skipped3 check kept: mcule_20000 18391 (+7), 1 mismatch (#18181); inchi.sdf-ext 415, pubchem slice 4377/4463 unchanged; `cargo test` green.
+  With the check dropped: 18493 but 5 mismatches (#5130 #5757 #15672 #18181 tie-break family, and new #14022).
+  Next: #14022 with the C trace, then the tie-break family.
