@@ -328,3 +328,8 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   phenophosphazine `P(=O)H`, C merges `O,N` by the ring rule; #14022 is the P-on-the-path case).
   mcule_20000 18595 (+24), 0 mismatches; inchi.sdf-ext 421; full pubchem 59,990 matches (+7), 0 mismatches; `cargo test` green.
   Next: re-survey NeedsBns(7) (d=4 N-O, d=3 N-O left) and the charge classes (NeedsBns(3): 129 records).
+- 2026-12-05 (57, azole N-N through a lactam group, iteration 30, loop): a directly bonded pair in a 5-ring (`bond_in_5ring`) with one end in a group and the other free is also tested with the group-aware alternating path (`hop`, tautomeric bonds):
+  mcule #673/#3104 (pyrazol-3-ones: C registers the amide `4 6`, then the azole N-N `3 4`) pass; and pairs already joined by merges found earlier in the same pair stage are skipped (groups are only applied after the loop), so the
+  following d=3 N-O pair (N-N-C=O) no longer hits the guard. The 5-ring condition matters: without it hydrazine N-N (InChI_TestSet_ext #1545) was merged.
+  mcule_20000 18604 (+9), 0 mismatches; inchi.sdf-ext 421; full pubchem 59,991 matches (+1), 0 mismatches; `cargo test` green.
+  Still open: #15401 (both N-N ends already in groups: the group-aware search failed for it), d=4 N-O (42), d=4 O-O (9), charges (NeedsBns(3): 129).

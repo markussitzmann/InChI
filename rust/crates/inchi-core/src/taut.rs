@@ -283,6 +283,32 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             if !a {
                 continue;
             }
+            // already joined by merges found earlier in this stage (groups are applied after the loop)
+            if !pairs.is_empty() && {
+                let mut cls: Vec<usize> = (0..n).collect();
+                fn fd(c: &mut [usize], x: usize) -> usize {
+                    let mut r = x;
+                    while c[r] != r {
+                        r = c[r];
+                    }
+                    r
+                }
+                for k in 0..n {
+                    for l in k + 1..n {
+                        if group[k] != 0 && group[k] == group[l] {
+                            let (a, b) = (fd(&mut cls, k), fd(&mut cls, l));
+                            cls[a] = b;
+                        }
+                    }
+                }
+                for &(x, y) in &pairs {
+                    let (a, b) = (fd(&mut cls, x), fd(&mut cls, y));
+                    cls[a] = b;
+                }
+                fd(&mut cls, v1) == fd(&mut cls, v2)
+            } {
+                continue;
+            }
             let mut used: Vec<(usize, usize)> = Vec::new();
             let mut seen = vec![false; n];
             seen[v1] = true;
@@ -305,7 +331,14 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 pairs.push((v1, v2));
                 continue;
             }
-            if alt_path(at, &capv, &group, false, None, v1, v2, v1, true, &mut used, &mut seen, 64) {
+            let strict = alt_path(at, &capv, &group, false, None, v1, v2, v1, true, &mut used, &mut seen, 64);
+            // a directly bonded pair in a 5-ring with one end in a group: C's 1,2 template also sees the path through the group vertex (lactam N-H/C=O)
+            if strict || (graph_dist(at, v1, v2) == 1 && group[v2] != 0 && group[v1] == 0 && bond_in_5ring(at, v1, v2) && {
+                let mut u2: Vec<(usize, usize)> = Vec::new();
+                let mut s2 = vec![false; n];
+                s2[v1] = true;
+                alt_path(at, &capv, &group, true, Some(&taut_bond), v1, v2, v1, true, &mut u2, &mut s2, 64)
+            }) {
                 // empirical: directly bonded endpoints (azoles) are merged; pairs up to 4 bonds apart that the
                 // 1,3 rule leaves unmerged are refused (special ring handlers not ported)
                 let maxd: usize = 4;
@@ -543,6 +576,27 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
         .collect();
     out.sort_by(|a, b| a.endpoints.cmp(&b.endpoints));
     Ok(out)
+}
+
+/// The bond a-b lies in a 5-membered ring (C's 1,2 template looks for a cycle of length 5).
+fn bond_in_5ring(at: &[TAtom], a: usize, b: usize) -> bool {
+    fn walk(at: &[TAtom], a: usize, v: usize, path: &mut Vec<usize>) -> bool {
+        if path.len() == 5 {
+            return at[v].bonds.iter().any(|&(w, _)| w == a);
+        }
+        for &(w, _) in &at[v].bonds {
+            if !path.contains(&w) {
+                path.push(w);
+                let r = walk(at, a, w, path);
+                path.pop();
+                if r {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+    walk(at, a, b, &mut vec![a, b])
 }
 
 /// Alternating path search: from `v` take an edge that is increased (`up`) or decreased,
