@@ -180,6 +180,26 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         if betaine && charged.iter().any(|&i| is_onium(&atoms_in[i]) && (0..atoms_in[i].valence as usize).any(|k| atoms_in[i].bond_type[k] != 1)) {
             return Err(Unsupported::Charge); // zwitterion with an iminium/aromatic cation: C moves the proton of its donor first (not reproduced)
         }
+        // onium cation + free halide counter-ion, no proton donors anywhere: the halide becomes HX (`...;1H/q+1;/p-1`)
+        let hal: Vec<usize> = charged.iter().cloned().filter(|&i| { let a = &atoms_in[i]; a.valence == 0 && a.charge == -1 && matches!(a.el_number, 9 | 17 | 35 | 53) && a.num_h == 0 }).collect();
+        let charged: Vec<usize> = if n_onium > 0 && !hal.is_empty() && n_onium + hal.len() == charged.len() && !betaine
+            && !(0..atoms_in.len()).any(|x| {
+                // plain secondary/primary amide N-H (acyl + saturated carbons only): C moves its proton to the halide (zwitterion, not reproduced)
+                let n = &atoms_in[x];
+                let acyl = |o: &InpAtom, from: usize| (0..o.valence as usize).any(|q| o.bond_type[q] == 2 && o.neighbor[q] as usize != from && matches!(atoms_in[o.neighbor[q] as usize].el_number, 8 | 16));
+                n.el_number == 7 && n.num_h > 0 && (0..n.valence as usize).any(|k| acyl(&atoms_in[n.neighbor[k] as usize], x))
+                    && (0..n.valence as usize).all(|k| { let o = &atoms_in[n.neighbor[k] as usize]; acyl(o, x) || (o.el_number == 6 && (0..o.valence as usize).all(|q| o.bond_type[q] == 1)) })
+            })
+        {
+            for &h in &hal {
+                owned[h].num_h = 1;
+                owned[h].charge = 0;
+                p_total -= 1;
+            }
+            charged.iter().cloned().filter(|i| !hal.contains(i)).collect()
+        } else {
+            charged
+        };
         if n_onium > 0 && n_onium != charged.len() && !betaine {
             return Err(Unsupported::Charge);
         }
