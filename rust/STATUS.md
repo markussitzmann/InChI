@@ -346,3 +346,9 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   mcule_20000 18668 (+23), 0 mismatches; inchi.sdf-ext 430 (+9), 0 mismatches; full pubchem 61,209 unchanged, 0 mismatches; `cargo test` green.
   Tried: dropping the single-donor condition (+8 mcule, +0 ext) gives 5 ext mismatches (#595 #831 #2000 #2001 #2015: with several donors C merges the tetrazole/amide groups into one `(H2,...)` group across the cation): needs the t-group stage on the charged structure.
   Next: the other charge classes (N+(C1,C2,N1) 16, S+ 7, quaternary P+ 3, N+ with O-: nitrones/N-oxides 8 on mcule) and the multi-donor iminium case.
+- 2026-12-05 (60, cations that keep their charge, iteration 33, loop): (a) the iminium neutralisation also runs when the other donor atoms are isolated (all their neighbours, apart from the cation, carry only single bonds, `others_isolated`): mcule #520
+  (`[N+]1(C)NC(NC=1SC)(C)C`: one NH reachable, the other NH sits between N+ and a CMe2); (b) the tautomer stage accepts an N+ onium (valence >= 3 heavy neighbours, no H, no negative charge anywhere) as long as every donor in the molecule is isolated
+  and none is a thiol (`onium_n` in `find_groups`): such cations keep `/q+1` in C (#596 `[N+]1(CCO)C=CSC=1`, #1381 N-NH2, #1022 DABCO-type). With any acidic or mobile-H donor (COOH, amide/carbamate N-H, SH, a t-group) C neutralises
+  the cation and prints `/p+1` after removing a proton from that group (mcule #668 #1983 #3668 #4235 #4416 ...): these stay refused.
+  mcule_20000 18689 (+21), 0 mismatches; inchi.sdf-ext 431 (+1), 0 mismatches; full pubchem 61,209 unchanged, 0 mismatches; `cargo test` green.
+  Next: the `/p+1` neutralisation by an acidic donor or a t-group member (about 40 mcule records: which H leaves, how the group is reported afterwards: `(H,9,12)` vanishes in #4235, `(H,12,14)` stays in #4416), then S+/P+ cations.

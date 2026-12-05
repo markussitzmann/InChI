@@ -235,7 +235,15 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 donors.dedup();
                 let n_donor_atoms = atoms_in.iter().filter(|x| matches!(x.el_number, 7 | 8 | 16) && x.charge == 0 && x.num_h >= 1).count();
                 // a single donor atom in the whole molecule: with several, C merges the mobile-H groups across the cation (not reproduced)
-                if donors.len() == 1 && n_donor_atoms == 1 {
+                let others_isolated = atoms_in.iter().enumerate().all(|(x, xa)| {
+                    x == donors.first().copied().unwrap_or(usize::MAX) || !(matches!(xa.el_number, 7 | 8 | 16) && xa.charge == 0 && xa.num_h >= 1)
+                        // an extra donor whose neighbours (apart from the cation) carry no double bond cannot take part in any tautomerism
+                        || (0..xa.valence as usize).all(|k| {
+                            let w = xa.neighbor[k] as usize;
+                            w == pn || (0..atoms_in[w].valence as usize).all(|q| atoms_in[w].bond_type[q] == 1)
+                        })
+                });
+                if donors.len() == 1 && (n_donor_atoms == 1 || others_isolated) {
                     let path = found.iter().min_by_key(|p| p.len()).unwrap().clone();
                     for (j, w) in path.windows(2).enumerate() {
                         let (u, v) = (w[0], w[1]);
