@@ -103,6 +103,8 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     // cations N+(H) lose one; the net charge becomes the /p layer
     let mut owned: Vec<InpAtom> = atoms_in.to_vec();
     let mut p_total = 0i32;
+    let mut imin_applied = false;
+    let mut imin_bonds: Vec<(usize, usize)> = Vec::new();
     let mut betaine = false;
     let mut dead_h = vec![false; atoms_in.len()];
     {
@@ -191,6 +193,70 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 owned[o].charge = -1;
                 betaine = true;
                 p_total += 1;
+            }
+        }
+        if !betaine && charged.len() == 1 && n_onium == 1 && !(0..atoms_in.len()).any(|i| atoms_in[i].el_number == 1) {
+            // lone iminium/amidinium-type N+ (valence 4 with a double bond, no H): C removes the proton of a donor that is joined to it by an
+            // alternating path (the charge is neutralised by shifting the double bonds, `/p+1`)
+            let pn = charged[0];
+            let a0 = &atoms_in[pn];
+            if a0.el_number == 7 && (0..a0.valence as usize).filter(|&k| a0.bond_type[k] == 2).count() == 1 {
+                fn bt(at: &[InpAtom], u: usize, w: usize) -> u8 {
+                    (0..at[u].valence as usize).find(|&k| at[u].neighbor[k] as usize == w).map_or(0, |k| at[u].bond_type[k])
+                }
+                // DFS: path[0] = pn; bonds alternate double, single, double, ...; stops at a donor reached by a single bond (even length)
+                fn dfs(at: &[InpAtom], path: &mut Vec<usize>, found: &mut Vec<Vec<usize>>, depth: usize) {
+                    if depth == 0 || found.len() > 8 {
+                        return;
+                    }
+                    let u = *path.last().unwrap();
+                    let want: u8 = if path.len() % 2 == 1 { 2 } else { 1 }; // bond number path.len() (1-based): odd -> double
+                    for k in 0..at[u].valence as usize {
+                        let w = at[u].neighbor[k] as usize;
+                        if path.contains(&w) || at[u].bond_type[k] != want {
+                            continue;
+                        }
+                        path.push(w);
+                        let donor = want == 1 && matches!(at[w].el_number, 7 | 8 | 16) && at[w].charge == 0 && at[w].num_h >= 1;
+                        if donor {
+                            found.push(path.clone());
+                        }
+                        // only C and N atoms carry the alternation (O/S end it as donors; B, P, ... are not understood)
+                        if matches!(at[w].el_number, 6 | 7) {
+                            dfs(at, path, found, depth - 1);
+                        }
+                        path.pop();
+                    }
+                }
+                let mut found: Vec<Vec<usize>> = Vec::new();
+                dfs(atoms_in, &mut vec![pn], &mut found, 24);
+                let mut donors: Vec<usize> = found.iter().map(|p| *p.last().unwrap()).collect();
+                donors.sort_unstable();
+                donors.dedup();
+                let n_donor_atoms = atoms_in.iter().filter(|x| matches!(x.el_number, 7 | 8 | 16) && x.charge == 0 && x.num_h >= 1).count();
+                // a single donor atom in the whole molecule: with several, C merges the mobile-H groups across the cation (not reproduced)
+                if donors.len() == 1 && n_donor_atoms == 1 {
+                    let path = found.iter().min_by_key(|p| p.len()).unwrap().clone();
+                    for (j, w) in path.windows(2).enumerate() {
+                        let (u, v) = (w[0], w[1]);
+                        let nt = if j % 2 == 0 { 1 } else { 2 }; // double -> single, single -> double
+                        if nt == 2 {
+                            imin_bonds.push((u.min(v), u.max(v))); // a bond that was single in the input: no stereo bond in C
+                        }
+                        for (x, y) in [(u, v), (v, u)] {
+                            let k = (0..owned[x].valence as usize).find(|&k| owned[x].neighbor[k] as usize == y).unwrap();
+                            owned[x].bond_type[k] = nt;
+                        }
+                    }
+                    owned[pn].charge = 0;
+                    owned[pn].chem_bonds_valence -= 1;
+                    let d = donors[0];
+                    owned[d].num_h -= 1;
+                    owned[d].chem_bonds_valence += 1;
+                    p_total += 1;
+                    imin_applied = true;
+                    betaine = false;
+                }
             }
         }
         if n_onium == 0 {
@@ -797,6 +863,9 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     let cumulene = |x: &InpAtom| (0..x.valence as usize).filter(|&q| x.bond_type[q] == 2).count() > 1;
                     if (a.valence == 1 && a.num_h == 0) || (b.valence == 1 && b.num_h == 0) {
                         continue; // terminal =O, =S: no stereo possible
+                    }
+                    if imin_bonds.contains(&(ia.min(ib), ia.max(ib))) {
+                        continue;
                     }
                     if azide[ia] && azide[ib] {
                         continue; // azide N=N+=N-: charges cancel, no stereo

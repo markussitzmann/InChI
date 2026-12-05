@@ -340,3 +340,9 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   mcule_20000 18645 (+41), 0 mismatches; inchi.sdf-ext 421; full pubchem 61,209 (+18), 0 mismatches; `cargo test` green.
   CORRECTION: the full-pubchem totals quoted in entries 50-57 were mis-summed; the per-slice numbers are right (61,191 before this entry), the "59,9xx" totals are wrong.
   Still open: #15401 (both N-N ends in groups), #17550 (the ring rule for `O23,N3` in the pterin does not fire in Rust although the trace shows it), remaining d=4 N-O (~15), d=4 O-O, charges (NeedsBns(3): 129).
+- 2026-12-05 (59, neutralised iminium cations, iteration 32, loop): a lone N+ (valence 4, one double bond, no H, no other charge, no explicit-H atoms) in a molecule with exactly one N-H/O-H/S-H donor atom is neutralised like C does:
+  an alternating path N+=a-b=c-...-D(H) over C/N atoms (O/S only as the end donor; B/P on the path: C keeps `/q+1`, ext #663) is flipped, the donor loses its H and the proton count `/p+1` goes up
+  (mcule #266 `C/[N+](=C/C1C=CNC=1)/C` -> `/p+1`, #520). Bonds that became double by the shift were single in the input and are no stereo bonds in C (`imin_bonds`; without that the neutral C=C gave a spurious `/b`).
+  mcule_20000 18668 (+23), 0 mismatches; inchi.sdf-ext 430 (+9), 0 mismatches; full pubchem 61,209 unchanged, 0 mismatches; `cargo test` green.
+  Tried: dropping the single-donor condition (+8 mcule, +0 ext) gives 5 ext mismatches (#595 #831 #2000 #2001 #2015: with several donors C merges the tetrazole/amide groups into one `(H2,...)` group across the cation): needs the t-group stage on the charged structure.
+  Next: the other charge classes (N+(C1,C2,N1) 16, S+ 7, quaternary P+ 3, N+ with O-: nitrones/N-oxides 8 on mcule) and the multi-donor iminium case.
