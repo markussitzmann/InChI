@@ -109,7 +109,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     let mut betaine = false;
     let mut dead_h = vec![false; atoms_in.len()];
     {
-        let charged: Vec<usize> = (0..atoms_in.len()).filter(|&i| atoms_in[i].charge != 0 && !nitro[i]).collect();
+        let charged: Vec<usize> = (0..atoms_in.len()).filter(|&i| atoms_in[i].charge != 0 && !nitro[i] && !(atoms_in[i].valence == 0 && matches!(atoms_in[i].el_number, 3 | 11 | 19 | 37 | 55))).collect();
         let is_onium = |a: &InpAtom| a.charge == 1 && matches!(a.el_number, 7 | 15) && a.num_h == 0 && a.chem_bonds_valence == 4 && !(0..a.valence as usize).any(|k| atoms_in[a.neighbor[k] as usize].el_number == 1);
         let near_opposite = |i: usize| {
             let a = &atoms_in[i];
@@ -321,7 +321,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         // charges need the normalization stage (neutralisation, /q /p layers)
         // only a saturated onium centre without any negative charge around keeps its charge
         // unchanged (`/q` layer); everything else is neutralised/moved by normalization
-        if a.charge != 0 && !nitro[ai] {
+        if a.charge != 0 && !nitro[ai] && !(a.valence == 0 && matches!(a.el_number, 3 | 11 | 19 | 37 | 55)) {
             let lone_cation = ((a.charge == 1 && matches!(a.el_number, 6 | 8 | 16)) || (a.charge == -1 && matches!(a.el_number, 5 | 6))) && (a.num_h == 0 || a.el_number == 5) && a.radical == 0 && atoms_in.iter().filter(|x| x.charge != 0).count() == 1;
             let onium = lone_cation || (a.charge == 1 && matches!(a.el_number, 7 | 15) && a.num_h == 0 && a.chem_bonds_valence == 4);
             if (!onium && !(betaine && a.charge == -1)) || ncharge_neg {
@@ -335,7 +335,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         if a.bond_type[..v].iter().any(|&b| b == 9) {
             return Err(Unsupported::OddBond);
         }
-        if ELEMENTS.get(a.el_number as usize + 1).map_or(false, |e| e.el_type != 0) && !(matches!(a.el_number, 13 | 31 | 49 | 50 | 51 | 81 | 82 | 83) || (matches!(a.el_number, 12 | 20 | 26 | 30 | 38 | 56 | 80) && a.valence >= 1 && a.charge == 0 && !atoms_in.iter().any(|x| x.charge != 0))) /* covalently bonded main-group metals: ordinary atoms of a Molecular Inorganics InChI */ {
+        if ELEMENTS.get(a.el_number as usize + 1).map_or(false, |e| e.el_type != 0) && !(matches!(a.el_number, 13 | 31 | 49 | 50 | 51 | 81 | 82 | 83) || (matches!(a.el_number, 3 | 11 | 19 | 37 | 55) && a.valence == 0 && a.charge == 1) || (matches!(a.el_number, 12 | 20 | 26 | 30 | 38 | 56 | 80) && a.valence >= 1 && a.charge == 0 && !atoms_in.iter().any(|x| x.charge != 0))) /* covalently bonded main-group metals: ordinary atoms of a Molecular Inorganics InChI */ {
             return Err(Unsupported::Metal);
         }
     }
@@ -463,7 +463,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         let mut deprot = false;
         if !betaine && p_total == 0 && tgroups.len() == 1 && tgroups[0].num_h == 1 && tgroups[0].endpoints.iter().any(|&e| matches!(tat[e].z, 8 | 16)) {
             // a quaternary ammonium without counter-anion: C takes the proton from the mobile-H group (/p+1)
-            let charged_all: Vec<usize> = (0..atoms_in.len()).filter(|&i| atoms_in[i].charge != 0 && !nitro[i]).collect();
+            let charged_all: Vec<usize> = (0..atoms_in.len()).filter(|&i| atoms_in[i].charge != 0 && !nitro[i] && !(atoms_in[i].valence == 0 && matches!(atoms_in[i].el_number, 3 | 11 | 19 | 37 | 55))).collect();
             if charged_all.len() == 1 && members.iter().any(|&g| idx[g] == charged_all[0]) {
                 let a = &atoms_in[charged_all[0]];
                 if a.el_number == 7 && a.charge == 1 && a.valence == 4 && (0..4).all(|k| a.bond_type[k] == 1 && atoms_in[a.neighbor[k] as usize].el_number == 6) {
@@ -1118,7 +1118,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     }
     built.sort_by(compare_components);
 
-    let mut s = String::from(if atoms_in.iter().any(|a| matches!(a.el_number, 13 | 31 | 49 | 50 | 51 | 81 | 82 | 83) || (matches!(a.el_number, 12 | 20 | 26 | 30 | 38 | 56 | 80) && ELEMENTS.get(a.el_number as usize + 1).map_or(false, |e| e.el_type != 0) && a.valence >= 1 && a.charge == 0)) { "InChI=1BB/" } else { "InChI=1S/" });
+    let mut s = String::from(if atoms_in.iter().any(|a| matches!(a.el_number, 3 | 11 | 19 | 37 | 55) || matches!(a.el_number, 13 | 31 | 49 | 50 | 51 | 81 | 82 | 83) || (matches!(a.el_number, 12 | 20 | 26 | 30 | 38 | 56 | 80) && ELEMENTS.get(a.el_number as usize + 1).map_or(false, |e| e.el_type != 0) && a.valence >= 1 && a.charge == 0)) { "InChI=1BB/" } else { "InChI=1S/" });
     // formula
     let mut groups: Vec<(usize, &Component)> = Vec::new();
     for c in &built {
