@@ -407,3 +407,6 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
 - 2026-12-05 (75, lone carbocations, iteration 48, loop): a lone C+ without H (trityl, thienyl/diaryl carbenium: mcule #7143, #9645, #10059) keeps its charge in C (`/q+1`, no proton layer): added to the `lone_cation` set (S+/O+ and B-/C- were already there).
   mcule_20000 18795 (+6), 0 mismatches; inchi.sdf-ext 454; full pubchem 61,256 unchanged, 0 mismatches; `cargo test` green.
   Next: B- with a second charge (8, `nch=2`: borate/ammonium pairs), then the paired N-/O- cases.
+- 2026-12-05 (76, borohydride-type B-, iteration 49, loop): a lone B- carrying H (`[BH3-]`, `[BH-](Im)3`: mcule #2, #95) keeps `/q-1` like the H-free B- (the lone-cation test required `num_h == 0`; boron is exempt now). B- with a second charge (#424 `/q-1/p+1`, #610 with a C+ ring) is still refused.
+  mcule_20000 18798 (+3), 0 mismatches; inchi.sdf-ext 454; full pubchem 61,256 unchanged, 0 mismatches; `cargo test` green.
+  Next: paired charges (B-/N+ #424: C neutralises the ammonium to `/p+1`), then N- (25) with the mobile-H-group question.
