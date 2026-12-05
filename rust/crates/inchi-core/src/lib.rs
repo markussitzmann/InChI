@@ -345,7 +345,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         let hv: i32 = a.num_h as i32 + a.chem_bonds_valence as i32;
         let max = match a.el_number {
             9 | 17 | 35 | 53 => 1,
-            8 => 2,
+            8 => if a.charge == 1 { 3 } else { 2 },
             7 => 5,
             6 => 4,
             _ => i32::MAX,

@@ -415,3 +415,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
 - 2026-12-05 (78, azides, iteration 51, loop): OddBond refusals (118 on mcule) by cause: 67 pentavalent central N of an azide drawn `R-N=N#N` (valence-abnormal N, hv=5, v=2), 19+3 O+ (oxonium/pyrylium forms), 15 hypervalent iodine, 6 chlorine/halogen hypervalent. C reads the azide as R-N=N+=N-: the connection table and H count are those of the plain chain, so the abnormal-valence check now accepts a central N with neighbours N,N and bond orders {2,3} and no H (`azide_mid`).
   mcule_20000 18863 (+65), 0 mismatches; inchi.sdf-ext 454; full pubchem 61,256 unchanged, 0 mismatches; `cargo test` green.
   Next: O+ with hv=3 (22: pyrylium/oxonium, probably `/q+1` lone cation path), hypervalent iodine (15).
+- 2026-12-05 (79, oxonium O+, iteration 52, loop): O+ with three bond valences (trialkyl oxonium `[O+](C)(C)C`, pyrylium in Kekule form, O-alkyl imidates `C=[O+]R`) tripped the valence-abnormal check (max 2 for O); it is 3 for O+. The lone S+/O+ path then gives `/q+1` as in C (#827, #1120, #158).
+  mcule_20000 18875 (+12), 0 mismatches; inchi.sdf-ext 454; full pubchem 61,256 unchanged, 0 mismatches; `cargo test` green.
+  Still refused: O+ with another charge or an N neighbour that C neutralises with `/p+1` (#461 `C(=[O+]Ar)(NMe2)2`), `[O+]#N` (#238), hypervalent I (15), Cl (6).
+  Next: hypervalent iodine (I(III)/I(V) with 3-5 valences: iodosyl/iodoxy/Koser/ PIDA types).
