@@ -157,7 +157,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 }
             }
             // empirical: S(IV) (e.g. sulfinamide) is not a centerpoint, S(VI) is
-            if at[z].z == 16 && at[z].bonds.iter().map(|b| b.1 as i32).sum::<i32>() - (at[z].bonds.len() as i32) < 2 {
+            if at[z].z == 16 && at[z].bonds.iter().map(|b| b.1 as i32).sum::<i32>() - (at[z].bonds.len() as i32) < 2 && at[z].num_h == 0 {
                 if at[z].bonds.iter().any(|&(e, o)| at[e].z == 7 && o == 2) {
                     s4n = true; // S(IV)=N ring systems: C groups across the S; refused below if any group forms
                 }

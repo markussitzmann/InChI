@@ -371,3 +371,6 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   mcule_20000 18700 (+5), 0 mismatches; inchi.sdf-ext 434; full pubchem 61,209 unchanged, 0 mismatches; `cargo test` green.
   Left: mcule #18602 and #19843 look like the same pattern (C `(H,12,13)`, `(H2,16,17,18)`) but with `num_h == 0` in Rust's atom although C has the S-H: the atom's H count for an odd-valence S is not what `mol2atom` gives C there (check `dump_atoms` for #19843) — next.
   Next: compare `num_h` of those S atoms with the C oracle (`c-oracle/dump_atoms`), then NeedsBns(11) S(IV)=N (5 records), then d=4 N-O (18).
+- 2026-12-05 (64, S-H centrepoint in the 1,3 pass, iteration 37, loop): the Rust atom data of #18602/#19843 agree with the C oracle (`c-oracle/dump_atoms`: S has h=1, cbv=5): the missing piece was the "S(IV) is no centrepoint" skip of the 1,3 pass (bond sum - valence < 2), which is
+  not applied to a sulfur carrying an H (`HS(=O)(OH)NR`, `HS(=O)(=O)NR`): C registers `2 3 4` there (mcule #19843: `(H2,16,17,18)` with the S-H fixed). mcule_20000 18702 (+2), 0 mismatches; inchi.sdf-ext 434; full pubchem 61,209 unchanged, 0 mismatches; `cargo test` green.
+  Next: NeedsBns(11) S(IV)=N (5 records: #1693, #3457, #5724, #9069, #17713), then d=4 N-O (18).
