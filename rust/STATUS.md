@@ -459,3 +459,6 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   mcule_20000 19050 (unchanged), 0 mismatches; inchi.sdf-ext 490 (+3); full pubchem 61,256 unchanged, 0 mismatches; `cargo test` green.
   The mcule zwitterions of the group (#2433, #10718, #13463, #17533) still refuse: they have further donors/acceptors or several equal paths (`found.len() > 1`), where C merges tautomer groups.
   Next: N- anions (22) or the remaining 86-group members with two different alternating paths; or turn to Stereo (601) with the lone-pair / equivalent-neighbour classes.
+- 2026-12-05 (90, stereo bond on a mobile-H endpoint, iteration 64, loop): the "ring-equiv" refusal (a C=N/C=C bond with two equivalent ring substituents on one end and a mobile-H group in the molecule: 89 mcule records, the largest Stereo source) was too cautious when the bond itself ends on a t-group endpoint: C prints no `/b` for it (exocyclic amidine/hydrazone/guanidine C=N: `N(=O)(=O)/N=C1/NCN(CN/1)...` -> `(H2,13,14,15)`, no `/b`; mcule #789, #4138, #7387, #10037, #14175). The bond is skipped when one of its atoms is an endpoint of a group; the refusal stays otherwise.
+  mcule_20000 19072 (+22), 0 mismatches; inchi.sdf-ext 490; full pubchem 61,256 unchanged, 0 mismatches; `cargo test` green.
+  Next: `sym-ep+bonds` (67): symmetric endpoints with bond stereo elsewhere; `ep-skip+bond` (42).

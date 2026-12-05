@@ -1034,6 +1034,9 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         // equivalent substituents joined by a ring (cyclohexylidene with a 4-substituent): C finds them diastereotopic
                         let ring_eq = |sv: &Vec<usize>, l: usize| sv.len() == 2 && st_symm[lc(sv[0])] == st_symm[lc(sv[1])] && ring_through(&cadj, l, lc(sv[0]), lc(sv[1]));
                         if !tgroups.is_empty() && (ring_eq(&sa, li) || ring_eq(&sb, lj)) {
+                            if tgroups.iter().any(|t| t.endpoints.contains(&li) || t.endpoints.contains(&lj)) {
+                                continue; // the double bond of a mobile-H endpoint is no stereo bond in C
+                            }
                             { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO ring-equiv {}", line!()); } return Err(Unsupported::Stereo) };
                         }
                         sym_ends += 1; // not stereogenic by constitution, unless other stereo breaks the tie
