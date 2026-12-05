@@ -483,6 +483,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         let mut stereo: Vec<(u16, i8)> = Vec::new();
         let mut orbit_par: Vec<(usize, i8)> = Vec::new();
         let mut borb: Vec<((u16, u16), i8)> = Vec::new();
+        let mut p_pseudo: Vec<(u16, Vec<u16>)> = Vec::new();
         let mut undefined_centre = false;
         let mut undef_ranks: Vec<u16> = Vec::new();
         let mut undef_uncertain = false;
@@ -508,6 +509,21 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         sy.sort_unstable();
                         if sy.windows(2).all(|w| w[0] != w[1]) {
                             { undefined_centre = true; undef_ranks.push(c.canon_rank[li]); }
+                        } else {
+                            // two equivalent neighbours (stereocentres with opposite parities make the centre pseudo-asymmetric: C lists `?`)
+                            let mut u = sy.clone();
+                            u.dedup();
+                            if u.len() + 1 == sy.len() {
+                                let dup = sy.windows(2).find(|w| w[0] == w[1]).unwrap()[0];
+                                let mut orbs: Vec<u16> = Vec::new();
+                                for k in 0..v {
+                                    let ln = local[&newidx[a.neighbor[k] as usize]];
+                                    if st_symm[ln] == dup {
+                                        orbs.extend(cadj[ln].iter().filter(|&&w| w != li).map(|&w| st_symm[w]));
+                                    }
+                                }
+                                p_pseudo.push((c.canon_rank[li], orbs));
+                            }
                         }
                     }
                     // quaternary N+ (N-oxides, onium) and tetrahedral S/P/As/Se with four distinct substituents
@@ -711,6 +727,13 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO meso {}", line!()); } return Err(Unsupported::Stereo) };
                 } else if balanced {
                     meso = true;
+                    for (r, orbs) in &p_pseudo {
+                        let r = *r;
+                        if orbit_par.iter().any(|x| orbs.contains(&(x.0 as u16))) {
+                            undefined_centre = true;
+                            undef_ranks.push(r);
+                        }
+                    }
                 }
             }
             // cis/trans double bonds between sp2 carbons
@@ -972,6 +995,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         built.push(Component {
             bstereo,
             meso,
+            pseudo_p: meso && !p_pseudo.is_empty() && undef_ranks.len() == p_pseudo.len(),
             stereo,
             formula: layers::hill_formula(&counts),
             natoms: m,
@@ -1090,7 +1114,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             return Ok(s);
         }
         let meso_out = built[i].meso;
-        if meso_out && (!built[i].bstereo.is_empty() || st.iter().any(|x| x.1 == 3)) {
+        if meso_out && (!built[i].bstereo.is_empty() || (st.iter().any(|x| x.1 == 3) && !built[i].pseudo_p)) {
             return Err(Unsupported::Stereo);
         }
         let inverted = st.iter().find(|x| x.1 != 3).map_or(false, |x| x.1 == 2);
@@ -1145,6 +1169,7 @@ fn taut_string(tv: &[u16]) -> String {
 struct Component {
     bstereo: Vec<(u16, u16, i8)>,
     meso: bool,
+    pseudo_p: bool,
     stereo: Vec<(u16, i8)>,
     formula: String,
     natoms: usize,

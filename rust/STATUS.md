@@ -295,3 +295,7 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   the terminal atom is a group endpoint (the COOH `=O`/`-OH`), so the carboxyl carbon was unmatched and no ring bond came out alternating once the COOH group existed; edges to terminal flex atoms are kept now.
   mcule_20000 18498 (+5), 0 mismatches; inchi.sdf-ext 418; pubchem 4463-slice 4377; full pubchem per-slice matches 9864/9829/9909/9898/9892/9518/2214 (+7 over the previous binary), 2 mismatches left (#58905, #59685: stereo, not tautomer); `cargo test` green.
   Next: the two stereo mismatches (P(III) `?` parity of #58905; #59685 parity of a bridged tricyclic), then the refused tie-break records (needs `ichican2.c` level order).
+- 2026-12-05 (51, stereo of pseudo-asymmetric P, iteration 24, loop): pubchem #58905 (P(III) with N(iPr)2 and two equivalent O-CH(CH3)Ar arms whose stereocentres have opposite parities): C lists the P as `32?` next to `17-,18+` (meso-like, no `/m /s`).
+  A pyramidal P/As/S centre without wedge whose neighbours contain exactly one equivalent pair is remembered (`p_pseudo`, with the orbits of the atoms behind the pair); when the stereocentres of that orbit are balanced (meso) the centre is listed `?`,
+  and the meso output path accepts a `?` that comes only from such centres (`pseudo_p`). mcule_20000 18498, inchi.sdf-ext 418 unchanged; full pubchem: +1 match over the 7 slices, 1 mismatch left (#59685, stereo parities of a bridged tricyclic); `cargo test` green.
+  Next: #59685 (`t16-,18+,20+` vs Rust `16-,18-,20-`), then the refused tie-break records.
