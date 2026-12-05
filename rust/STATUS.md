@@ -234,3 +234,9 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   (c) under-merges with a 3-endpoint 1,3 registration `10 14 15` (#9936), or 1,3 + 5-ring azole (#10929), or four 1,3 steps in a row (#12825 `(H,10,11,12,13)`): Rust's second/third 1,3 round misses a link;
   (d) over-merges: #14894 (Rust adds N23 to `(H,21,22)`, C registers only `15 23` once) and #7047 (C has no group, Rust `(H,20,21)`).
   Next: port `Check7MembTautRing`/`DFS_FindTautInARing` for the 5-ring 1,4 case faithfully (replaces `tropolone_like` for d=3), validate on #11106/#15181; then look at (c) with `scripts/build_c_trace.sh`.
+- 2026-12-05 (41, BNS/ring-alternation port, iteration 14): the 1,4 ring template (`nGet14TautIn5/7MembAltRing` -> `Check7MembTautRing`) is ported as `taut::tropolone_template`: endpoints o1/o2 on adjacent ring atoms A, B
+  (bonds o1-A, o2-B not ring bonds), a simple ring path A..B of 4 (5-ring) or 6 (7-ring) bonds the long way round, the chain o1-A..B-o2 alternating (`are_alt_bonds_j`: C's return value = type of the last bond,
+  4/8 if undetermined; ring bonds in `alt_bond_set` count as alternating) and C's donor/acceptor pattern test on j (single at o2: o2 donor or endpoint, o1 acceptor or endpoint; double: reverse). A d=3 pair that
+  passes now merges (before: refused, or left to the guard). mcule_20000 18364 (+8), 1 mismatch (#18181); `InChI_TestSet_ext.sdf` 415 (+19); pubchem slice 9780, alex_clark 204 unchanged; `cargo test` green.
+  Acceptor is approximated as "not donor". Not yet done: the template's centrepoint test (`bIsCenterPointStrict` on the ring atoms) and the final `bExistsAnyAltPath` unless both ends share a group.
+  Next: retry dropping the final skipped3 check (+114 matches, 10 mismatches before this iteration), then look at the (c) under-merge records.
