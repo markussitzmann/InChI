@@ -944,7 +944,16 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     let plain_n = |x: &InpAtom, ns: usize| x.el_number == 7 && x.charge == 0 && x.num_h == 0 && ns == 1 && x.valence == 2;
                     let c_end = |x: &InpAtom, ns: usize| x.el_number == 6 && ns == 2;
                     let c_n = (plain_n(a, sa.len()) && c_end(b, sb.len())) || (plain_n(b, sb.len()) && c_end(a, sa.len()));
+                    let sym_iminium = st_symm.len() == m && {
+                        let eq = |x: &InpAtom, sx: &Vec<usize>, y: &InpAtom, sy: &Vec<usize>| x.el_number == 7 && x.charge == 1 && sx.len() == 2 && y.el_number == 6 && sy.len() == 2
+                            && st_symm[local[&newidx[sx[0]]]] == st_symm[local[&newidx[sx[1]]]];
+                        eq(a, &sa, b, &sb) || eq(b, &sb, a, &sa)
+                    };
+                    if sym_iminium {
+                        continue; // C=N+R2 with equivalent R: no stereo bond
+                    }
                     if !c_n && ((a.el_number != 6 && sb.len() == 2) || (b.el_number != 6 && sa.len() == 2)) {
+                        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("LP {}{}:{}{} chg={},{} h={},{}", a.el_number, sa.len(), b.el_number, sb.len(), a.charge, b.charge, a.num_h, b.num_h); } }
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) }; // C=N, N=N ...: lone-pair rules not implemented
                     }
                     let lc = |o: usize| local[&newidx[o]];
