@@ -875,6 +875,13 @@ fn pyridinol_core(at: &[TAtom], n: usize, o: usize, p: usize, x: u8, flex: &[boo
     if alt_fail > 0 && !(alt_fail == 1 && x == 1 && at[o].z == 7 && at[o].bonds.len() == 2) {
         return false;
     }
+    // the tolerated non-alternating side must not run through a ring carbon with an exocyclic C=C (C: alternation of the ring system is interrupted)
+    if alt_fail > 0 {
+        let exo = |k: usize| at[k].bonds.iter().any(|&(w, b)| b == 2 && at[w].z == 6 && !is_ring_bond(at, k, w));
+        if rn.iter().any(|&a| exo(a)) || used.iter().any(|&c| exo(c)) {
+            return false;
+        }
+    }
     if x == 1 { at[o].num_h >= 1 } else { at[n].num_h >= 1 }
 }
 
