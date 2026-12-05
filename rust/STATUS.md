@@ -290,3 +290,8 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   with the fixed-H layer different, as in #5020, C lets the H layer decide and the search matches, so those stay supported).
   mcule_20000 18493 (+102), 0 mismatches (#18181 and #5130 #5757 #15672 are refused now); inchi.sdf-ext 418 (+3), 0 mismatches; pubchem slice 4377/4463 unchanged; `cargo test` green.
   Next: the refused tie-break records need `ichican2.c`'s level order (fixed-H layer before the t-group CT); other mcule slices and the 2000-record pubchem slices as a wider regression check for the dropped check.
+- 2026-12-05 (50, wider regression, iteration 23, loop): full Compound_029500001_030000000 (62,409 records, 7 slices of 10,000) with the skipped3 check dropped: 3 mismatches, all present before the drop too: #52086 (tautomer), #58905 (P(III) stereo `32?`
+  expected by C), #59685 (3 stereocentres, parities `t16-,18+,20+` vs Rust `16-,18-,20-`). #52086 (4-aminopyridine with a carboxylic acid: group `(H2,9,11)(H,12,13)`) was an `alt_bond_set` bug: edges to terminal atoms were dropped even when
+  the terminal atom is a group endpoint (the COOH `=O`/`-OH`), so the carboxyl carbon was unmatched and no ring bond came out alternating once the COOH group existed; edges to terminal flex atoms are kept now.
+  mcule_20000 18498 (+5), 0 mismatches; inchi.sdf-ext 418; pubchem 4463-slice 4377; full pubchem per-slice matches 9864/9829/9909/9898/9892/9518/2214 (+7 over the previous binary), 2 mismatches left (#58905, #59685: stereo, not tautomer); `cargo test` green.
+  Next: the two stereo mismatches (P(III) `?` parity of #58905; #59685 parity of a bridged tricyclic), then the refused tie-break records (needs `ichican2.c` level order).

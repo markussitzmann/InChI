@@ -762,7 +762,7 @@ pub(crate) fn alt_bond_set(at: &[TAtom], flex: &[bool]) -> std::collections::Has
     let mut out = std::collections::HashSet::new();
     let edges: Vec<(usize, usize, bool)> = (0..n)
         .flat_map(|i| at[i].bonds.iter().filter(move |b| b.0 > i).map(move |b| (i, b.0, b.1 == 2)))
-        .filter(|e| (matched[e.0] || flex[e.0]) && (matched[e.1] || flex[e.1]) && at[e.0].bonds.len() > 1 && at[e.1].bonds.len() > 1)
+        .filter(|e| (matched[e.0] || flex[e.0]) && (matched[e.1] || flex[e.1]) && (at[e.0].bonds.len() > 1 || flex[e.0]) && (at[e.1].bonds.len() > 1 || flex[e.1]))
         .collect();
     fn pm(n: usize, adj: &Vec<Vec<usize>>, used: &mut Vec<bool>, ban: (usize, usize), budget: &mut u32, flex: &[bool], need: i32) -> bool {
         if *budget == 0 {
