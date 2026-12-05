@@ -299,3 +299,9 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   A pyramidal P/As/S centre without wedge whose neighbours contain exactly one equivalent pair is remembered (`p_pseudo`, with the orbits of the atoms behind the pair); when the stereocentres of that orbit are balanced (meso) the centre is listed `?`,
   and the meso output path accepts a `?` that comes only from such centres (`pseudo_p`). mcule_20000 18498, inchi.sdf-ext 418 unchanged; full pubchem: +1 match over the 7 slices, 1 mismatch left (#59685, stereo parities of a bridged tricyclic); `cargo test` green.
   Next: #59685 (`t16-,18+,20+` vs Rust `16-,18-,20-`), then the refused tie-break records.
+- 2026-12-05 (52, stereo parity geometry, iteration 25, loop): pubchem #59685 (bridged tricyclic, three wedged centres): C scales every neighbour vector to unit length before the parity (`STEREO_CENTER_BONDS_NORM`, `ichister.c` ~4010, wedge z = xy bond length first);
+  Rust used the raw vectors. With the centre outside the hull of the neighbours (three in-plane neighbours in a half plane, wedge opposite) the unnormalised volume can have the other sign (explicit H drawn shorter than the C-C bonds).
+  The neighbour vectors are normalised now (also the implicit-H direction as the negated sum). Per-centre check: single-wedge variants of #59685 agree with C for all three centres.
+  mcule_20000 18498, inchi.sdf-ext 418, pubchem 4463-slice unchanged; full pubchem (62,409): 0 mismatches in all 7 slices (+1 match); `cargo test` green.
+  State: no mismatch left on any corpus here (mcule_20000, ext, full pubchem). Remaining work is coverage: the refused records (mcule_20000 1502, ext 1771: charges, metals, isotopes, odd stereo, tautomers needing full BNS, the t-group tie-break family).
+  Next: biggest refusal classes by count (`unsupported reasons` in `diff_inchi.py`), starting with Tautomer (471 before the latest steps).

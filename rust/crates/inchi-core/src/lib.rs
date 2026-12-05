@@ -636,6 +636,11 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     let (dx, dy) = (b.x - a.x, b.y - a.y);
                     let len = (dx * dx + dy * dy).sqrt();
                     let dz = match a.bond_stereo[k] { 1 => len, 6 => -len, _ => 0.0 };
+                    // C scales every neighbour vector to unit length (STEREO_CENTER_BONDS_NORM): matters when the centre lies outside the neighbours' hull
+                    let l3 = (dx * dx + dy * dy + dz * dz).sqrt();
+                    if l3 > 1e-9 {
+                        return [dx / l3, dy / l3, dz / l3];
+                    }
                     [dx, dy, dz]
                 };
                 {
