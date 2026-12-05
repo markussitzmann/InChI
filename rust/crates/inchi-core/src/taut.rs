@@ -248,6 +248,8 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
     };
     let mut pairs: Vec<(usize, usize)> = Vec::new();
     let mut skipped4: Vec<(usize, usize)> = Vec::new();
+    let flex_r: Vec<bool> = group.iter().map(|&g| g != 0).collect();
+    let altset_r = alt_bond_set(at, &flex_r);
     for v1 in 0..n {
         let d = group[v1] != 0 || endpoint_info(at, v1).map_or(false, |e| e.donor);
         if !d {
@@ -269,6 +271,11 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 && alt_path(at, &capv, &group, true, None, v1, v2, v1, true, &mut used, &mut seen, 64)
             {
                 if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("HOPPAIR {} {}", v1, v2); }
+                pairs.push((v1, v2));
+                continue;
+            }
+            // the 1,4 ring template of C does not use the alternating-path search: its own alternation test decides
+            if graph_dist(at, v1, v2) == 3 && (tropolone_template(at, &group, &altset_r, &taut_bond, v1, v2) || tropolone_template(at, &group, &altset_r, &taut_bond, v2, v1)) {
                 pairs.push((v1, v2));
                 continue;
             }
@@ -337,7 +344,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                 let tro = d == 3 && {
                     let flex: Vec<bool> = group.iter().map(|&g| g != 0).collect();
                     let altset = alt_bond_set(at, &flex);
-                    tropolone_template(at, &group, &altset, v1, v2) || tropolone_template(at, &group, &altset, v2, v1)
+                    tropolone_template(at, &group, &altset, &taut_bond, v1, v2) || tropolone_template(at, &group, &altset, &taut_bond, v2, v1)
                 };
                 if d <= mergd || sp2_mid || pyridinol || azole_exo || p_mid || s_mid || tro {
                     if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("PAIR d={} {} {} pyr={} azo={} sp2={}", d, v1, v2, pyridinol, azole_exo, sp2_mid); }
@@ -932,9 +939,11 @@ pub(crate) fn are_alt_bonds_j(bonds: &[u8]) -> u8 {
 
 /// 1,4 shift in a 5-/7-membered ring (`nGet14TautIn5/7MembAltRing` -> `Check7MembTautRing`): endpoints `o1`, `o2` hang on adjacent
 /// ring atoms A, B (outside the ring system), and the bonds o1-A, the ring path A..B the long way round, B-o2 alternate.
-fn tropolone_template(at: &[TAtom], group: &[usize], altset: &std::collections::HashSet<(usize, usize)>, o1: usize, o2: usize) -> bool {
+fn tropolone_template(at: &[TAtom], group: &[usize], altset: &std::collections::HashSet<(usize, usize)>, taut: &std::collections::HashSet<(usize, usize)>, o1: usize, o2: usize) -> bool {
     let kind = |a: usize, b: usize| -> u8 {
-        if altset.contains(&(a.min(b), a.max(b))) {
+        if taut.contains(&(a.min(b), a.max(b))) {
+            8
+        } else if altset.contains(&(a.min(b), a.max(b))) {
             4
         } else {
             at[a].bonds.iter().find(|&&(w, _)| w == b).map_or(0, |&(_, k)| k)
@@ -965,6 +974,24 @@ fn tropolone_template(at: &[TAtom], group: &[usize], altset: &std::collections::
             if b == a || is_ring_bond(at, o2, b) || !at[a].bonds.iter().any(|&(w, _)| w == b) || !is_ring_bond(at, a, b) {
                 continue;
             }
+            // caller pre-checks of C (ichitaut.c ~6120): bond types of o1-A and o2-B as marked (tautomeric bonds are 8)
+            let raw = |x: usize, y: usize| -> u8 {
+                if taut.contains(&(x.min(y), x.max(y))) {
+                    8
+                } else {
+                    at[x].bonds.iter().find(|&&(w, _)| w == y).map_or(0, |&(_, k)| k)
+                }
+            };
+            let (bt1, bt2) = (raw(o1, a), raw(o2, b));
+            if bt1 == bt2 && (bt1 == 1 || bt1 == 2) {
+                continue;
+            }
+            let (ep1, ep2) = (group[o1] != 0, group[o2] != 0);
+            let m1 = (ep1 || e1.mobile > 0) && bt1 != 2 && (ep2 || e2.neutral_bonds_valence > at[o2].bonds.len() as i32) && bt2 != 1;
+            let m2 = (ep2 || e2.mobile > 0) && bt2 != 2 && (ep1 || e1.neutral_bonds_valence > at[o1].bonds.len() as i32) && bt1 != 1;
+            if !m1 && !m2 {
+                continue;
+            }
             for len in [5usize, 7] {
                 let mut paths = Vec::new();
                 walk(at, b, a, len - 1, &mut vec![a], o1, o2, &mut paths);
@@ -973,6 +1000,10 @@ fn tropolone_template(at: &[TAtom], group: &[usize], altset: &std::collections::
                     kinds.extend(path.windows(2).map(|w| kind(w[0], w[1])));
                     kinds.push(kind(b, o2));
                     if kinds.iter().any(|&k| !matches!(k, 1 | 2 | 4 | 8 | 9)) {
+                        continue;
+                    }
+                    // stand-in for C's final BNS path test: a ring path through two adjacent atoms of one group (azole pair) does not merge in C
+                    if path.windows(2).any(|w| group[w[0]] != 0 && group[w[0]] == group[w[1]]) {
                         continue;
                     }
                     let j = are_alt_bonds_j(&kinds);

@@ -240,3 +240,12 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   passes now merges (before: refused, or left to the guard). mcule_20000 18364 (+8), 1 mismatch (#18181); `InChI_TestSet_ext.sdf` 415 (+19); pubchem slice 9780, alex_clark 204 unchanged; `cargo test` green.
   Acceptor is approximated as "not donor". Not yet done: the template's centrepoint test (`bIsCenterPointStrict` on the ring atoms) and the final `bExistsAnyAltPath` unless both ends share a group.
   Next: retry dropping the final skipped3 check (+114 matches, 10 mismatches before this iteration), then look at the (c) under-merge records.
+- 2026-12-05 (42, BNS/ring-alternation port, iteration 15): the 1,4 ring template now runs as its own check on every d=3 donor/acceptor endpoint pair, before the alternating-path search (C's template does not use it:
+  `ichitaut.c` ~6040-6250), with C's caller pre-checks: the two exocyclic bonds as marked (tautomeric bonds from the 1,3 pass count as 8; both plain single or both plain double -> skip) and the two-way
+  `nMobile` test; tautomeric bonds (`taut_bond`) enter the chain's alternation test (mcule #11106 and #15181 need this: `N7=C3 .. C2=O20` is `2,1,2,1,8,8`). mcule_20000 18366 (+2), 1 mismatch (#18181); inchi.sdf 415; pubchem
+  slice 9780, alex_clark 204 unchanged; `cargo test` green.
+  Known gap, stand-in in place: C ends the template with `bExistsAnyAltPath` (BNS) when the two endpoints are in different groups. Records #6915 and #8494 pass every Rust test but C does not merge (C trace: no 5-ring template
+  registration); Rust's `connected(.., Some(taut_bond), ..)` finds a path there too, so the stand-in rejects chains that run through two adjacent atoms of one group (azole pair N-N) instead. The faithful fix is
+  the BNS flow with group vertices. Caller conditions not yet ported: ring atoms A/B `bIsCenterPointStrict`, valence 3, not yet an endpoint, bond A-B single/taut/alt, path atoms centrepoints.
+  Dropping the final skipped3 check now gives 18481 with 11 mismatches (#5130 #5216 #5757 #7047 #7271 #9936 #10929 #12825 #14894 #15672 + #18181); #5130/#5757/#15672/#18181 are the numbering tie-break family.
+  Next: look at #5216 and #7271 (new with this change) and the under-merge records #9936/#10929/#12825 with the C trace.
