@@ -1033,7 +1033,31 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     if !(distinct(&sa) && distinct(&sb)) {
                         // equivalent substituents joined by a ring (cyclohexylidene with a 4-substituent): C finds them diastereotopic
                         let ring_eq = |sv: &Vec<usize>, l: usize| sv.len() == 2 && st_symm[lc(sv[0])] == st_symm[lc(sv[1])] && ring_through(&cadj, l, lc(sv[0]), lc(sv[1]));
-                        if !tgroups.is_empty() && (ring_eq(&sa, li) || ring_eq(&sb, lj)) {
+                        // 4-substituted cyclohexylidene-like rings (a carbon with a substituent equidistant from both equivalent ring neighbours): C finds the
+                        // two ring sides diastereotopic and keeps the bond; an unsubstituted symmetric ring has no stereo bond
+                        let dist_from = |src: usize, skip: usize| -> Vec<usize> {
+                            let mut d = vec![usize::MAX; m];
+                            d[src] = 0;
+                            let mut q = std::collections::VecDeque::new();
+                            q.push_back(src);
+                            while let Some(u) = q.pop_front() {
+                                for &w in &cadj[u] {
+                                    if w != skip && d[w] == usize::MAX {
+                                        d[w] = d[u] + 1;
+                                        q.push_back(w);
+                                    }
+                                }
+                            }
+                            d
+                        };
+                        let subst_ring = |sv: &Vec<usize>, l: usize| -> bool {
+                            if !(sv.len() == 2 && st_symm[lc(sv[0])] == st_symm[lc(sv[1])] && ring_through(&cadj, l, lc(sv[0]), lc(sv[1]))) {
+                                return false;
+                            }
+                            let (d1, d2) = (dist_from(lc(sv[0]), l), dist_from(lc(sv[1]), l));
+                            (0..m).any(|x| x != l && d1[x] == d2[x] && d1[x] != usize::MAX && d1[x] <= 4 && atoms_in[idx[members[x]]].el_number == 6 && cadj[x].len() >= 3)
+                        };
+                        if !tgroups.is_empty() && (subst_ring(&sa, li) || subst_ring(&sb, lj)) {
                             if tgroups.iter().any(|t| t.endpoints.contains(&li) || t.endpoints.contains(&lj)) {
                                 continue; // the double bond of a mobile-H endpoint is no stereo bond in C
                             }
