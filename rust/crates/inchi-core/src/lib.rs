@@ -861,6 +861,13 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     && (0..v).all(|k| a.bond_type[k] == 1 && a.bond_stereo[k] >= 0 && (keep[a.neighbor[k] as usize] || atoms_in[a.neighbor[k] as usize].el_number == 1))
                     && (0..v).filter(|&k| !keep[a.neighbor[k] as usize]).count() <= 1
                     && ((v == 4 && (num_h[idx[g]] == 0 || ((0..v).any(|k| !keep[a.neighbor[k] as usize]) && num_h[idx[g]] == 1))) || (v == 3 && num_h[idx[g]] == 1));
+                let ok_s = a.el_number == 16 && a.charge == 0 && a.radical == 0 && st_symm.len() == m && v == 3 && num_h[idx[g]] == 0
+                    && (0..v).filter(|&k| a.bond_type[k] == 2 && atoms_in[a.neighbor[k] as usize].el_number == 8 && atoms_in[a.neighbor[k] as usize].valence == 1).count() == 1
+                    && (0..v).filter(|&k| a.bond_type[k] == 1).count() == 2
+                    && (0..v).all(|k| a.bond_type[k] == 2 || matches!(atoms_in[a.neighbor[k] as usize].el_number, 6 | 7 | 8))
+                    && (0..v).all(|k| a.bond_stereo[k] >= 0 && keep[a.neighbor[k] as usize])
+                    && !tgroups.iter().any(|t| t.endpoints.contains(&li) || (0..v).any(|k| t.endpoints.contains(&local[&newidx[a.neighbor[k] as usize]])));
+                let ok = ok || ok_s;
                 if !ok {
                     { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {} z={} chg={} tg={} symm={} v={} h={}", line!(), a.el_number, a.charge, !tgroups.is_empty(), c.symm.len() == m, v, num_h[idx[g]]); } return Err(Unsupported::Stereo) };
                 }
