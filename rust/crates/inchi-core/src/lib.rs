@@ -1309,36 +1309,45 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     }
     // tetrahedral stereo (single stereo component only)
     let sc: Vec<usize> = (0..built.len()).filter(|&i| !built[i].stereo.is_empty() || !built[i].bstereo.is_empty()).collect();
-    if sc.len() > 1 && built[sc[0]].bstereo.is_empty() && sc.windows(2).all(|w| w[1] == w[0] + 1)
-        && sc.iter().all(|&i| built[i].bstereo.is_empty() && !built[i].meso && !built[i].stereo.is_empty() && built[i].stereo == built[sc[0]].stereo)
-        && !built[sc[0]].stereo.iter().any(|x| x.1 == 3)
-    {
-        let st = &built[sc[0]].stereo;
-        let inv: Vec<bool> = sc.iter().map(|&i| built[i].stereo.iter().find(|x| x.1 != 3).map_or(false, |x| x.1 == 2)).collect();
-        let txt = |inverted: bool| st.iter().map(|&(n, p)| { let p = if inverted && p != 3 { 3 - p } else { p }; format!("{n}{}", match p { 1 => '-', 2 => '+', _ => '?' }) }).collect::<Vec<_>>().join(",");
-        if inv.iter().any(|&b| b != inv[0]) {
-            return Err(Unsupported::Stereo);
-        }
-        let mut parts: Vec<String> = Vec::new();
-        let mut ms: Vec<String> = Vec::new();
-        let mut j = 0;
-        while j < built.len() {
-            if j == sc[0] {
-                parts.push(format!("{}*{}", sc.len(), txt(inv[0])));
-                ms.push(sc.iter().map(|_| if inv[0] { "1" } else { "0" }).collect::<String>());
-                j += sc.len();
-            } else {
-                parts.push(String::new());
-                ms.push(String::new());
-                j += 1;
+    if sc.len() > 1 && sc.iter().all(|&i| !built[i].meso && !built[i].stereo.iter().any(|x| x.1 == 3)) {
+        let nb = built.len();
+        let inv_of = |i: usize| built[i].stereo.iter().find(|x| x.1 != 3).map_or(false, |x| x.1 == 2);
+        let ttxt: Vec<String> = (0..nb).map(|i| { let inv = inv_of(i); built[i].stereo.iter().map(|&(n, p)| { let p = if inv && p != 3 { 3 - p } else { p }; format!("{n}{}", match p { 1 => '-', 2 => '+', _ => '?' }) }).collect::<Vec<_>>().join(",") }).collect();
+        let btxt: Vec<String> = (0..nb).map(|i| built[i].bstereo.iter().map(|&(h, l, p)| format!("{h}-{l}{}", match p { 1 => '-', 2 => '+', _ => '?' })).collect::<Vec<_>>().join(",")).collect();
+        let same_struct = (0..nb).any(|a| (a + 1..nb).any(|b| built[a].ct == built[b].ct && built[a].nat == built[b].nat && (ttxt[a] != ttxt[b] || btxt[a] != btxt[b])));
+        let b_dup = (1..nb).any(|a| !btxt[a].is_empty() && btxt[a] == btxt[a - 1]);
+        if !same_struct && !b_dup {
+            if btxt.iter().any(|x| !x.is_empty()) {
+                s.push_str("/b");
+                s.push_str(&btxt.join(";"));
             }
+            if ttxt.iter().any(|x| !x.is_empty()) {
+                let mut parts: Vec<String> = Vec::new();
+                let mut m = String::new();
+                let mut j = 0;
+                while j < nb {
+                    if ttxt[j].is_empty() {
+                        parts.push(String::new());
+                        m.push('.');
+                        j += 1;
+                    } else {
+                        let mut k = j;
+                        while k < nb && ttxt[k] == ttxt[j] {
+                            m.push(if inv_of(k) { '1' } else { '0' });
+                            k += 1;
+                        }
+                        parts.push(if k - j > 1 { format!("{}*{}", k - j, ttxt[j]) } else { ttxt[j].clone() });
+                        j = k;
+                    }
+                }
+                s.push_str("/t");
+                s.push_str(&parts.join(";"));
+                s.push_str("/m");
+                s.push_str(&m);
+                s.push_str("/s1");
+            }
+            return Ok(s);
         }
-        s.push_str("/t");
-        s.push_str(&parts.join(";"));
-        s.push_str("/m");
-        s.push_str(&ms.join("."));
-        s.push_str("/s1");
-        return Ok(s);
     }
     if sc.len() > 1 || (sc.len() == 1 && built.len() > 1 && (0..built.len()).any(|j| j != sc[0] && built[j].ct == built[sc[0]].ct && built[j].nat == built[sc[0]].nat)) {
         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
