@@ -466,7 +466,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             }
         }
         let v = a.valence as usize;
-        if !ignore_stereo && (a.z != 0.0 || a.bond_stereo[..v].iter().any(|&s| s != 0 && s != 1 && s != 6 && s != -1 && s != -6)) {
+        if !ignore_stereo && (a.z != 0.0 || a.bond_stereo[..v].iter().any(|&s| s != 0 && s != 1 && s != 6 && s != -1 && s != -6 && s != 3)) {
             { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
         }
         if a.bond_type[..v].iter().any(|&b| b == 9) {
@@ -742,6 +742,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         let mut ring_pair_locals: Vec<(u16, usize)> = Vec::new();
         let mut bstereo: Vec<(u16, u16, i8)> = Vec::new();
         let mut meso = false;
+        let mut either_seen = false;
         let mut sym_ring_eq = false;
         let mut sym_ring_eq_rp = false;
         let mut ring_pend: Vec<(usize, u16, u16)> = Vec::new();
@@ -752,7 +753,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             for (li, &g) in members.iter().enumerate() {
                 let a = &atoms_in[idx[g]];
                 let v = a.valence as usize;
-                let wedged = (0..v).any(|k| a.bond_stereo[k] > 0);
+                let wedged = (0..v).any(|k| a.bond_stereo[k] > 0 && !(a.bond_stereo[k] == 3 && a.bond_type[k] == 2));
                 if !wedged {
                     // an unmarked but stereogenic centre would be reported as `?` by C
                     if matches!(a.el_number, 15 | 33 | 16 | 34) && a.charge == 0 && st_symm.len() == m && v == 3 && num_h[idx[g]] == 0 {
@@ -1245,6 +1246,10 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     if sa.iter().chain(sb.iter()).any(|&o| atoms_in[o].el_number == 7 && num_h[o] > 0 && ((num_h[o] > 1 && !stereo.is_empty()) || (azo_present && ep_has_mates && tgroups.iter().any(|t| t.endpoints.contains(&local[&newidx[o]]))))) {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
+                    if a.bond_stereo[k] == 3 && a.bond_type[k] == 2 {
+                        either_seen = true;
+                        continue; // 'either' double bond: no stereo layer unless other bond stereo exists (then `?`)
+                    }
                     if a.bond_stereo[k] == 3 || a.bond_type[k] != 2 {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
@@ -1315,6 +1320,9 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     }
                 }
                 bstereo.sort_unstable();
+            }
+            if either_seen && !bstereo.is_empty() {
+                { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO either+bond {}", line!()); } return Err(Unsupported::Stereo) };
             }
             if sym_ends > 0 && ((sym_ends > 1 && sym_ring_eq) || !stereo.is_empty() || (!bstereo.is_empty() && (bstereo.len() == 1 && bstereo.iter().any(|&(a1, b1, _)| [a1, b1].iter().any(|&r| (0..m).find(|&l| c.canon_rank[l] == r).map_or(true, |l| c.symm.len() != m || (0..m).filter(|&x| c.symm[x] == c.symm[l]).count() > 1)))) && tgroups.iter().any(|t| t.endpoints.iter().any(|&e| st_symm.len() == m && (0..m).filter(|&x| st_symm[x] == st_symm[e]).count() > 1))) || members.iter().any(|&g| { let x = &atoms_in[idx[g]]; (0..x.valence as usize).any(|k| x.bond_stereo[k] != 0) })) {
                 { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
