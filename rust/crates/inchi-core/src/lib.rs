@@ -288,6 +288,39 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 }
             }
         }
+        if !betaine && !imin_applied && charged.len() == 1 && n_onium == 1 && !atoms_in.iter().any(|x| x.el_number == 1) && !atoms_in.iter().any(|x| x.radical != 0) {
+            let donors: Vec<usize> = (0..atoms_in.len()).filter(|&i| matches!(atoms_in[i].el_number, 7 | 8 | 16) && atoms_in[i].charge == 0 && atoms_in[i].num_h > 0).collect();
+            if donors.len() == 1 && atoms_in[donors[0]].el_number == 7 && atoms_in[donors[0]].num_h == 1 && atoms_in[donors[0]].valence == 2 {
+                let n = donors[0];
+                let nb: Vec<usize> = (0..2).map(|k| atoms_in[n].neighbor[k] as usize).collect();
+                let amide_c = |c: usize| -> Option<usize> {
+                    let ca = &atoms_in[c];
+                    if ca.el_number != 6 || ca.charge != 0 { return None; }
+                    let os: Vec<usize> = (0..ca.valence as usize).filter(|&k| ca.bond_type[k] == 2 && atoms_in[ca.neighbor[k] as usize].el_number == 8 && atoms_in[ca.neighbor[k] as usize].valence == 1).map(|k| ca.neighbor[k] as usize).collect();
+                    if os.len() == 1 { Some(os[0]) } else { None }
+                };
+                let pick = nb.iter().cloned().find_map(|c| amide_c(c).map(|o| (c, o)));
+                if let Some((c, o)) = pick {
+                    let other = if nb[0] == c { nb[1] } else { nb[0] };
+                    if atoms_in[other].el_number == 6 && !(nb[0] != c && amide_c(nb[0]).is_some() && nb[1] != c && amide_c(nb[1]).is_some()) {
+                        let setb = |owned: &mut Vec<InpAtom>, x: usize, y: usize, t: u8| {
+                            let k = (0..owned[x].valence as usize).find(|&k| owned[x].neighbor[k] as usize == y).unwrap();
+                            owned[x].bond_type[k] = t;
+                        };
+                        setb(&mut owned, n, c, 2); setb(&mut owned, c, n, 2);
+                        setb(&mut owned, c, o, 1); setb(&mut owned, o, c, 1);
+                        imin_bonds.push((n.min(c), n.max(c)));
+                        owned[n].num_h -= 1;
+                        owned[n].chem_bonds_valence += 1;
+                        owned[o].charge = -1;
+                        owned[o].chem_bonds_valence -= 1;
+                        p_total += 1;
+                        betaine = true;
+                        imin_applied = true;
+                    }
+                }
+            }
+        }
         if betaine && !imin_applied && charged.iter().any(|&i| is_onium(&atoms_in[i]) && (0..atoms_in[i].valence as usize).any(|k| atoms_in[i].bond_type[k] != 1)) {
             return Err(Unsupported::Charge); // zwitterion with an iminium/aromatic cation: C moves the proton of its donor first (not reproduced)
         }
