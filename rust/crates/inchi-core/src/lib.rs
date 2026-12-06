@@ -1678,6 +1678,9 @@ fn charge_points(at: &[InpAtom]) -> (Vec<bool>, std::collections::HashSet<(usize
     let charged_cand = |i: usize| -> bool {
         let a = &at[i];
         let Some((nv, nbv)) = neutral_val_i(i) else { return false };
+        if (0..a.valence as usize).any(|k| at[a.neighbor[k] as usize].charge != 0) {
+            return false; // neighbouring charge: GetAtomChargeType exits
+        }
         a.charge == 1 && (a.valence as i32) < a.chem_bonds_valence as i32 && a.chem_bonds_valence as i32 + nh(a) == nbv + 1 && {
             let nb = a.valence as i32 + nh(a);
             nb == nv || nb == nv - 1
@@ -1721,7 +1724,7 @@ fn charge_points(at: &[InpAtom]) -> (Vec<bool>, std::collections::HashSet<(usize
             }
         }
     }
-    let all_known = (0..n).all(|i| at[i].charge == 0 || charged_cand(i) || (at[i].valence == 0 && at[i].charge == -1) || (at[i].charge == 1 && matches!(at[i].el_number, 7 | 15) && at[i].valence as i32 == at[i].chem_bonds_valence as i32 && at[i].num_h == 0));
+    let all_known = (0..n).all(|i| at[i].charge == 0 || charged_cand(i) || (at[i].valence == 0 && at[i].charge == -1) || (at[i].el_number != 1 && (0..at[i].valence as usize).any(|k| at[at[i].neighbor[k] as usize].charge == -at[i].charge) && at[i].charge.abs() == 1 && matches!(at[i].el_number, 7 | 8 | 16)) || (at[i].charge == 1 && matches!(at[i].el_number, 7 | 15) && at[i].valence as i32 == at[i].chem_bonds_valence as i32 && at[i].num_h == 0));
     (cp, alt, all_known)
 }
 
