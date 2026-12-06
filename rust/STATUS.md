@@ -547,3 +547,5 @@ validated by `diff_inchi.py` with 0 mismatches before commit.
   mcule_20000 19362 (+15), 0 mismatches; inchi.sdf-ext 509; full pubchem 61,300 (+4 over 61,296; slice 60000: 2234; earlier entries quoted 61,299 by a mis-sum), 0 mismatches; `cargo test` green.
 - 2026-12-06 (124, distance-3 N/O pairs with one free end, iteration 98): the entry-123 rule (an N/O pair with exactly one end in a group, free end O or N-H, group <= 2 members or first) also covers `d=3` pairs (pyrazolones/azolones `C1(=O)NNC=1`, mcule #4166, #7494, #8704 ...), except when the free end is bonded to S (a sulfone/sulfonyl O: #7539 `S1(=O)(=O)C=C(NC1=O)C` then over-merges the sulfonyl oxygens).
   mcule_20000 19367 (+5), 0 mismatches; inchi.sdf-ext 509; full pubchem 61,302 (+2, slice 60000: 2236), 0 mismatches; `cargo test` green.
+- 2026-12-06 (125, distance-3 N/O pairs with both ends free, iteration 99): a `d=3` N/O pair where neither end is in a group yet is merged (pyrazol-3-ones `N1N=C(C)C(...)=C1O`: mcule #2761 and two more) instead of refused.
+  mcule_20000 19370 (+3), 0 mismatches; inchi.sdf-ext 509; full pubchem 61,302 unchanged, 0 mismatches; `cargo test` green.

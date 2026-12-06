@@ -493,6 +493,10 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                         skipped4.push((v1, v2));
                         continue;
                     }
+                    if d == 3 && group[v1] == 0 && group[v2] == 0 && matches!((at[v1].z, at[v2].z), (7, 8) | (8, 7)) {
+                        pairs.push((v1, v2));
+                        continue;
+                    }
                     if matches!(d, 2 | 3 | 4) && at[v1].z == 7 && at[v2].z == 7 {
                         // 1,3/1,4/1,5 N-N pair of a ring system left unmerged; checked against the final groups below
                         skipped3.push((v1, v2));
