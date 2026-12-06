@@ -290,6 +290,15 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         }
         if !betaine && !imin_applied && charged.len() == 1 && n_onium == 1 && !atoms_in.iter().any(|x| x.el_number == 1) && !atoms_in.iter().any(|x| x.radical != 0) {
             let donors: Vec<usize> = (0..atoms_in.len()).filter(|&i| matches!(atoms_in[i].el_number, 7 | 8 | 16) && atoms_in[i].charge == 0 && atoms_in[i].num_h > 0).collect();
+            if donors.len() == 1 && matches!(atoms_in[donors[0]].el_number, 8 | 16) && atoms_in[donors[0]].num_h == 1 && atoms_in[donors[0]].valence == 1 && atoms_in[donors[0]].bond_type[0] == 1
+                && (atoms_in[donors[0]].el_number == 16 || atoms_in[donors[0]].el_number == 8 && { let c = &atoms_in[atoms_in[donors[0]].neighbor[0] as usize]; c.el_number == 6 && c.charge == 0 && (0..c.valence as usize).any(|k| c.bond_type[k] == 2) }) {
+                let o = donors[0];
+                owned[o].num_h -= 1;
+                owned[o].charge = -1;
+                p_total += 1;
+                betaine = true;
+                imin_applied = true;
+            } else
             if donors.len() == 1 && atoms_in[donors[0]].el_number == 7 && atoms_in[donors[0]].num_h == 1 && atoms_in[donors[0]].valence == 2 {
                 let n = donors[0];
                 let nb: Vec<usize> = (0..2).map(|k| atoms_in[n].neighbor[k] as usize).collect();
