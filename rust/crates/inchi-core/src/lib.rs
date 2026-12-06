@@ -1217,7 +1217,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         continue;
                     }
                     let cp_mode = !coincident && !has_radical && p_total == 0 && !betaine && !atoms_in.iter().any(|x| x.el_number == 1);
-                    if cp_mode && members.iter().any(|&g| atoms_in[idx[g]].charge != 0) {
+                    if cp_mode && members.iter().any(|&g| atoms_in[idx[g]].charge != 0 && !nitro[idx[g]]) {
                         let (cpv, altb, all_known) = charge_points(atoms_in);
                         let donor_any = !tgroups.is_empty() || (0..atoms_in.len()).any(|x| matches!(atoms_in[x].el_number, 7 | 8 | 16) && (num_h[x] > 0));
                         if !all_known || donor_any {
@@ -1230,7 +1230,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                             continue;
                         }
                     }
-                    if coincident || has_radical || (members.iter().any(|&g| atoms_in[idx[g]].charge != 0) && {
+                    if coincident || has_radical || (members.iter().any(|&g| atoms_in[idx[g]].charge != 0 && !nitro[idx[g]]) && {
                         // only saturated onium centres (quaternary N+/P+ without double bonds) and no N/O/S-H donor anywhere:
                         // delocalised cations (iminium, amidinium) lose the bond stereo in C, and quats with mobile-H groups move a proton (/p+1)
                         let saturated = members.iter().all(|&g| { let x = &atoms_in[idx[g]]; x.charge == 0 || (x.charge == 1 && matches!(x.el_number, 7 | 15) && (0..x.valence as usize).all(|q| x.bond_type[q] == 1)) || (x.charge == -1 && x.el_number == 5 && (0..x.valence as usize).all(|q| x.bond_type[q] == 1)) });
