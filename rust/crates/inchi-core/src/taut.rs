@@ -494,6 +494,9 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                         skipped3.push((v1, v2));
                         continue;
                     }
+                    if d == 2 && at[v1].bonds.iter().any(|&(m, _)| at[m].bonds.iter().any(|&(w, _)| w == v2) && matches!(at[m].z, 5 | 14 | 16)) {
+                        continue; // no group across a B/Si/S centre (boronic/silicic acids, sulfinamides)
+                    }
                     return Err(NeedsBns(7));
                 }
             }
