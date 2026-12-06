@@ -1306,7 +1306,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     }
     // tetrahedral stereo (single stereo component only)
     let sc: Vec<usize> = (0..built.len()).filter(|&i| !built[i].stereo.is_empty() || !built[i].bstereo.is_empty()).collect();
-    if sc.len() > 1 || (sc.len() == 1 && built.len() > 1) {
+    if sc.len() > 1 || (sc.len() == 1 && built.len() > 1 && (0..built.len()).any(|j| j != sc[0] && built[j].ct == built[sc[0]].ct && built[j].nat == built[sc[0]].nat)) {
         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
     }
     if let Some(&i) = sc.first() {
@@ -1314,7 +1314,8 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         if !built[i].bstereo.is_empty() {
             let txt: Vec<String> = built[i].bstereo.iter().map(|&(h, l, p)| format!("{h}-{l}{}", match p { 1 => '-', 2 => '+', _ => '?' })).collect();
             s.push_str("/b");
-            s.push_str(&txt.join(","));
+            let parts: Vec<String> = (0..built.len()).map(|j| if j == i { txt.join(",") } else { String::new() }).collect();
+            s.push_str(&parts.join(";"));
         }
         if st.is_empty() {
             return Ok(s);
@@ -1335,7 +1336,9 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         s.push_str("/t");
         s.push_str(&parts.join(";"));
         if !meso_out {
-            s.push_str(if inverted { "/m1" } else { "/m0" });
+            let ms: Vec<&str> = (0..built.len()).map(|j| if j == i { if inverted { "1" } else { "0" } } else { "" }).collect();
+            s.push_str("/m");
+            s.push_str(&ms.join("."));
             s.push_str("/s1");
         }
     }
