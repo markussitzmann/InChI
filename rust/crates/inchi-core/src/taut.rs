@@ -84,6 +84,9 @@ fn endpoint_info(at: &[TAtom], i: usize) -> Option<Eif> {
 }
 
 /// Find the tautomeric groups of one component.
+/// Set by the caller when the molecule has a free halide anion (the cation/proton handling differs then).
+pub static HAS_HALIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
     let n = at.len();
     let mut group = vec![0usize; n]; // 0 = not an endpoint, else group id (1-based, merged via `merged`)
@@ -116,7 +119,12 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
         let quat = a.z == 7 && a.charge == 1 && a.num_h == 0 && a.bonds.len() == 4 && a.bonds.iter().all(|&(w, k)| k == 1 && at[w].z == 6);
         let onium_n = a.z == 7 && a.charge == 1 && a.num_h == 0 && a.bonds.len() >= 3 && !has_neg
             // C neutralises a cation with an acidic or mobile-H donor (`/p+1`, not reproduced): only isolated donors (no double bond next to them) are safe
-            && at.iter().all(|x| !(matches!(x.z, 7 | 8 | 16) && x.charge == 0 && x.num_h >= 1) || (x.z != 16 && x.bonds.iter().all(|&(w, _)| at[w].bonds.iter().all(|&(_, k)| k == 1))));
+            && (!HAS_HALIDE.load(std::sync::atomic::Ordering::Relaxed) && !at.iter().any(|x| x.charge == 0 && x.num_h >= 1 && match x.z {
+                16 => true,
+                8 => x.bonds.iter().any(|&(w, _)| at[w].bonds.iter().any(|&(y, k)| k == 2 && y != usize::MAX && (matches!(at[y].z, 7 | 8 | 16) || true)) || at[w].z == 7),
+                7 => x.bonds.iter().any(|&(w, _)| at[w].bonds.iter().any(|&(y, k)| k == 2 && matches!(at[y].z, 8 | 16))) || x.bonds.iter().any(|&(w, _)| at[w].z == 16) || (x.num_h == 1 && x.bonds.iter().any(|&(w, _)| at[w].z == 7 || at[w].bonds.iter().any(|&(_, k)| k == 2))),
+                _ => false,
+            }) || at.iter().all(|x| !(matches!(x.z, 7 | 8 | 16) && x.charge == 0 && x.num_h >= 1) || (x.z != 16 && x.bonds.iter().all(|&(w, _)| at[w].bonds.iter().all(|&(_, k)| k == 1)))));
         if (a.charge != 0 && !betaine_ion && !quat && !onium_n) || a.bonds.iter().any(|b| b.1 > 3) {
             return Err(NeedsBns(3));
         }

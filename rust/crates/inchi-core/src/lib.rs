@@ -35,6 +35,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     if atoms_in.is_empty() {
         return Err(Unsupported::Empty);
     }
+    taut::HAS_HALIDE.store(atoms_in.iter().any(|x| x.charge == -1 && x.valence == 0 && matches!(x.el_number, 9 | 17 | 35 | 53)), std::sync::atomic::Ordering::Relaxed);
     // an alkali metal drawn with a single covalent bond is an ion pair for C: the bond is cut, the neighbour becomes an anion
     if atoms_in.iter().any(|a| matches!(a.el_number, 3 | 11 | 19 | 37 | 55) && a.valence == 1 && a.charge == 0 && a.bond_type[0] == 1 && (matches!(a.el_number, 19 | 37 | 55) || atoms_in[a.neighbor[0] as usize].el_number != 6)) {
         let mut v2: Vec<InpAtom> = atoms_in.to_vec();
