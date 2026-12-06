@@ -113,18 +113,20 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
     if !at.iter().any(|x| x.charge < 0) && !(0..n).any(|i| endpoint_info(at, i).map_or(false, |e| e.donor)) {
         return Ok(Vec::new());
     }
+    // a proton can only be moved to an acid site: terminal O/S/Se on an unsaturated C (C=O, enol) or on N (oxime, N-oxide)
+    let no_acc = !at.iter().any(|o| matches!(o.z, 8 | 16 | 34) && o.bonds.len() == 1 && o.bonds.iter().any(|&(w, _)| (at[w].z == 6 && at[w].charge == 0 && at[w].bonds.iter().any(|&(_, k)| k >= 2)) || at[w].z == 7 || (matches!(at[w].z, 15 | 16) && (o.num_h > 0 || o.charge < 0))) || (o.z == 16 && o.num_h > 0));
     for a in at {
         let has_neg = at.iter().any(|x| x.charge < 0);
         let betaine_ion = has_neg && (a.z == 7 && a.charge == 1 && a.num_h == 0 && (a.bonds.len() >= 3)) || (matches!(a.z, 8 | 16) && a.charge == -1 && a.bonds.len() == 1 && a.num_h == 0);
         let quat = a.z == 7 && a.charge == 1 && a.num_h == 0 && a.bonds.len() == 4 && a.bonds.iter().all(|&(w, k)| k == 1 && at[w].z == 6);
         let onium_n = ((a.z == 7 && a.bonds.len() >= 3) || (matches!(a.z, 8 | 15 | 16) && a.bonds.len() >= 2)) && a.charge == 1 && a.num_h == 0 && !has_neg
             // C neutralises a cation with an acidic or mobile-H donor (`/p+1`, not reproduced): only isolated donors (no double bond next to them) are safe
-            && (!HAS_HALIDE.load(std::sync::atomic::Ordering::Relaxed) && !at.iter().any(|x| x.charge == 0 && x.num_h >= 1 && match x.z {
-                16 => true,
-                8 => x.bonds.iter().any(|&(w, _)| at[w].bonds.iter().any(|&(y, k)| k == 2 && y != usize::MAX && (matches!(at[y].z, 7 | 8 | 16) || true)) || at[w].z == 7),
-                7 => x.bonds.iter().any(|&(w, _)| at[w].bonds.iter().any(|&(y, k)| k == 2 && matches!(at[y].z, 8 | 16))) || x.bonds.iter().any(|&(w, _)| at[w].z == 16) || (x.num_h == 1 && x.bonds.iter().any(|&(w, _)| at[w].z == 7 || at[w].bonds.iter().any(|&(_, k)| k == 2))),
+            && (!HAS_HALIDE.load(std::sync::atomic::Ordering::Relaxed) && (!at.iter().any(|x| x.charge == 0 && x.num_h >= 1 && match x.z {
+                16 => !no_acc,
+                8 => !no_acc && x.bonds.iter().any(|&(w, _)| at[w].bonds.iter().any(|&(y, k)| k == 2 && y != usize::MAX && (matches!(at[y].z, 7 | 8 | 16) || true)) || at[w].z == 7),
+                7 => (!no_acc && (x.bonds.iter().any(|&(w, _)| at[w].bonds.iter().any(|&(y, k)| k == 2 && matches!(at[y].z, 8 | 16))) || x.bonds.iter().any(|&(w, _)| at[w].z == 16))) || (x.num_h == 1 && x.bonds.iter().any(|&(w, _)| at[w].z == 7 || at[w].bonds.iter().any(|&(_, k)| k == 2))),
                 _ => false,
-            }) || at.iter().all(|x| !(matches!(x.z, 7 | 8 | 16) && x.charge == 0 && x.num_h >= 1) || (x.z != 16 && x.bonds.iter().all(|&(w, _)| at[w].bonds.iter().all(|&(_, k)| k == 1)))));
+            })) || at.iter().all(|x| !(matches!(x.z, 7 | 8 | 16) && x.charge == 0 && x.num_h >= 1) || (x.z != 16 && x.bonds.iter().all(|&(w, _)| at[w].bonds.iter().all(|&(_, k)| k == 1)))));
         if (a.charge != 0 && !betaine_ion && !quat && !onium_n) || a.bonds.iter().any(|b| b.1 > 3) {
             return Err(NeedsBns(3));
         }
