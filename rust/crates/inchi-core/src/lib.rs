@@ -197,7 +197,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         } else {
             charged
         };
-        if n_onium > 0 && n_onium != charged.len() && !betaine {
+        if n_onium > 0 && n_onium != charged.len() && !betaine && !(charged.len() == 2 && n_onium == 1) {
             return Err(Unsupported::Charge);
         }
         if n_onium == 0 && charged.len() > 1 && !charged.iter().all(|&i| { let a = &atoms_in[i]; a.charge == -1 || (0..a.valence as usize).all(|k| atoms_in[a.neighbor[k] as usize].el_number == 6 || atoms_in[a.neighbor[k] as usize].el_number == 1) }) {
@@ -205,6 +205,9 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         }
         let zw_enol = betaine && charged.len() == 2 && n_onium == 1 && !(0..atoms_in.len()).any(|i| atoms_in[i].el_number == 1)
             && charged.iter().any(|&i| { let a = &atoms_in[i]; a.charge == -1 && a.el_number == 8 && a.valence == 1 && a.bond_type[0] == 1 && atoms_in[a.neighbor[0] as usize].el_number == 6 });
+        let zw_any = !betaine && charged.len() == 2 && n_onium == 1 && !(0..atoms_in.len()).any(|i| atoms_in[i].el_number == 1)
+            && charged.iter().any(|&i| { let a = &atoms_in[i]; a.charge == -1 && matches!(a.el_number, 6 | 7 | 8 | 16) && a.num_h == 0 && a.radical == 0 });
+        let zw_enol = zw_enol || zw_any;
         if (!betaine && charged.len() == 1 && n_onium == 1 && !(0..atoms_in.len()).any(|i| atoms_in[i].el_number == 1)) || zw_enol {
             // lone iminium/amidinium-type N+ (valence 4 with a double bond, no H): C removes the proton of a donor that is joined to it by an
             // alternating path (the charge is neutralised by shifting the double bonds, `/p+1`)
@@ -215,7 +218,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     (0..at[u].valence as usize).find(|&k| at[u].neighbor[k] as usize == w).map_or(0, |k| at[u].bond_type[k])
                 }
                 // DFS: path[0] = pn; bonds alternate double, single, double, ...; stops at a donor reached by a single bond (even length)
-                fn dfs(at: &[InpAtom], path: &mut Vec<usize>, found: &mut Vec<Vec<usize>>, depth: usize) {
+                fn dfs(at: &[InpAtom], path: &mut Vec<usize>, found: &mut Vec<Vec<usize>>, depth: usize, anyan: bool) {
                     if depth == 0 || found.len() > 8 {
                         return;
                     }
@@ -227,19 +230,19 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                             continue;
                         }
                         path.push(w);
-                        let donor = want == 1 && matches!(at[w].el_number, 7 | 8 | 16) && ((at[w].charge == 0 && at[w].num_h >= 1) || (at[w].charge == -1 && at[w].el_number == 8 && at[w].valence == 1 && at[w].num_h == 0));
+                        let donor = want == 1 && matches!(at[w].el_number, 7 | 8 | 16) && ((at[w].charge == 0 && at[w].num_h >= 1) || (at[w].charge == -1 && at[w].el_number == 8 && at[w].valence == 1 && at[w].num_h == 0) || (anyan && at[w].charge == -1 && at[w].num_h == 0)) || (anyan && want == 1 && at[w].charge == -1 && matches!(at[w].el_number, 6 | 7) && at[w].num_h == 0);
                         if donor {
                             found.push(path.clone());
                         }
                         // only C and N atoms carry the alternation (O/S end it as donors; B, P, ... are not understood)
                         if matches!(at[w].el_number, 6 | 7) {
-                            dfs(at, path, found, depth - 1);
+                            dfs(at, path, found, depth - 1, anyan);
                         }
                         path.pop();
                     }
                 }
                 let mut found: Vec<Vec<usize>> = Vec::new();
-                dfs(atoms_in, &mut vec![pn], &mut found, 24);
+                dfs(atoms_in, &mut vec![pn], &mut found, 24, zw_any);
                 let mut donors: Vec<usize> = found.iter().map(|p| *p.last().unwrap()).collect();
                 donors.sort_unstable();
                 donors.dedup();
