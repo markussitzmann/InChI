@@ -302,7 +302,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 let pick = nb.iter().cloned().find_map(|c| amide_c(c).map(|o| (c, o)));
                 if let Some((c, o)) = pick {
                     let other = if nb[0] == c { nb[1] } else { nb[0] };
-                    if atoms_in[other].el_number == 6 && !(nb[0] != c && amide_c(nb[0]).is_some() && nb[1] != c && amide_c(nb[1]).is_some()) {
+                    if (atoms_in[other].el_number == 6 || matches!(atoms_in[other].el_number, 7 | 8 | 16)) && !(nb[0] != c && amide_c(nb[0]).is_some() && nb[1] != c && amide_c(nb[1]).is_some()) {
                         let setb = |owned: &mut Vec<InpAtom>, x: usize, y: usize, t: u8| {
                             let k = (0..owned[x].valence as usize).find(|&k| owned[x].neighbor[k] as usize == y).unwrap();
                             owned[x].bond_type[k] = t;
