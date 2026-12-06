@@ -290,6 +290,15 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         }
         if !betaine && !imin_applied && charged.len() == 1 && n_onium == 1 && !atoms_in.iter().any(|x| x.el_number == 1) && !atoms_in.iter().any(|x| x.radical != 0) {
             let donors: Vec<usize> = (0..atoms_in.len()).filter(|&i| matches!(atoms_in[i].el_number, 7 | 8 | 16) && atoms_in[i].charge == 0 && atoms_in[i].num_h > 0).collect();
+            let is_cooh = |o: usize| { let b = &atoms_in[o]; b.el_number == 8 && b.valence == 1 && b.num_h == 1 && b.bond_type[0] == 1 && { let c = &atoms_in[b.neighbor[0] as usize]; c.el_number == 6 && c.charge == 0 && (0..c.valence as usize).any(|k| c.bond_type[k] == 2 && atoms_in[c.neighbor[k] as usize].el_number == 8) } };
+            if donors.len() >= 2 && donors.iter().all(|&d| is_cooh(d)) {
+                let o = donors[0];
+                owned[o].num_h -= 1;
+                owned[o].charge = -1;
+                p_total += 1;
+                betaine = true;
+                imin_applied = true;
+            } else
             if donors.len() == 1 && matches!(atoms_in[donors[0]].el_number, 8 | 16) && atoms_in[donors[0]].num_h == 1 && atoms_in[donors[0]].valence == 1 && atoms_in[donors[0]].bond_type[0] == 1
                 && (atoms_in[donors[0]].el_number == 16 || atoms_in[donors[0]].el_number == 8 && { let c = &atoms_in[atoms_in[donors[0]].neighbor[0] as usize]; c.el_number == 6 && c.charge == 0 && (0..c.valence as usize).any(|k| c.bond_type[k] == 2) }) {
                 let o = donors[0];
@@ -581,7 +590,23 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         }
         let mut is_ep = vec![false; m];
         if betaine && !tgroups.is_empty() {
-            return Err(Unsupported::Charge); // anion joins mobile-H groups ((H-,..)): not reproduced
+            // the anion (carboxylate/phosphate O-) and its sibling terminal O/S atoms join every mobile-H group of the component
+            let mut eps: Vec<usize> = tgroups.iter().flat_map(|g| g.endpoints.iter().cloned()).collect();
+            let nh: i32 = tgroups.iter().map(|g| g.num_h).sum();
+            for a in 0..tat.len() {
+                if tat[a].charge < 0 && matches!(tat[a].z, 8 | 16) && tat[a].bonds.len() == 1 {
+                    let c = tat[a].bonds[0].0;
+                    eps.push(a);
+                    for &(w, _) in &tat[c].bonds {
+                        if w != a && matches!(tat[w].z, 8 | 16) && tat[w].bonds.len() == 1 {
+                            eps.push(w);
+                        }
+                    }
+                }
+            }
+            eps.sort_unstable();
+            eps.dedup();
+            tgroups = vec![taut::TGroup { endpoints: eps, num_h: nh }];
         }
         for g in &tgroups {
             for &e in &g.endpoints {
@@ -626,7 +651,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             for (eps, _, g) in keyed {
                 tv.push(2 + eps.len() as u16);
                 tv.push(tgroups[g].num_h as u16);
-                tv.push(0);
+                tv.push(tgroups[g].endpoints.iter().filter(|&&e| tat[e].charge < 0).count() as u16);
                 tv.extend(eps);
             }
             (c, tv)
