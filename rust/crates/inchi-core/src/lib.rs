@@ -1102,7 +1102,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         // delocalised cations (iminium, amidinium) lose the bond stereo in C, and quats with mobile-H groups move a proton (/p+1)
                         let saturated = members.iter().all(|&g| { let x = &atoms_in[idx[g]]; x.charge == 0 || (x.charge == 1 && matches!(x.el_number, 7 | 15) && (0..x.valence as usize).all(|q| x.bond_type[q] == 1)) || (x.charge == -1 && x.el_number == 5 && (0..x.valence as usize).all(|q| x.bond_type[q] == 1)) });
                         let donor = !tgroups.is_empty() || (0..atoms_in.len()).any(|x| matches!(atoms_in[x].el_number, 7 | 8 | 16) && (num_h[x] > 0));
-                        (!saturated && !(cp_mode && charge_points(atoms_in).2)) || donor || p_total != 0 || betaine
+                        (!saturated && !(cp_mode && charge_points(atoms_in).2)) || (donor && !(cp_mode && charge_points(atoms_in).2 && charge_points(atoms_in).0.iter().all(|&b| !b) && saturated && tgroups.is_empty() && !(0..atoms_in.len()).any(|x| matches!(atoms_in[x].el_number, 7 | 8 | 16) && atoms_in[x].num_h > 0 && (atoms_in[x].el_number == 16 || (0..atoms_in[x].valence as usize).any(|k| { let w = atoms_in[x].neighbor[k] as usize; (0..atoms_in[w].valence as usize).any(|q| atoms_in[w].bond_type[q] != 1) }))))) || p_total != 0 || betaine
                     }) {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
@@ -1673,7 +1673,7 @@ fn charge_points(at: &[InpAtom]) -> (Vec<bool>, std::collections::HashSet<(usize
             }
         }
     }
-    let all_known = (0..n).all(|i| at[i].charge == 0 || charged_cand(i) || (at[i].valence == 0 && at[i].charge == -1));
+    let all_known = (0..n).all(|i| at[i].charge == 0 || charged_cand(i) || (at[i].valence == 0 && at[i].charge == -1) || (at[i].charge == 1 && matches!(at[i].el_number, 7 | 15) && at[i].valence as i32 == at[i].chem_bonds_valence as i32 && at[i].num_h == 0));
     (cp, alt, all_known)
 }
 
