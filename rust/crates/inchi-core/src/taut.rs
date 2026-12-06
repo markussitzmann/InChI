@@ -117,7 +117,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
         let has_neg = at.iter().any(|x| x.charge < 0);
         let betaine_ion = has_neg && (a.z == 7 && a.charge == 1 && a.num_h == 0 && (a.bonds.len() >= 3)) || (matches!(a.z, 8 | 16) && a.charge == -1 && a.bonds.len() == 1 && a.num_h == 0);
         let quat = a.z == 7 && a.charge == 1 && a.num_h == 0 && a.bonds.len() == 4 && a.bonds.iter().all(|&(w, k)| k == 1 && at[w].z == 6);
-        let onium_n = a.z == 7 && a.charge == 1 && a.num_h == 0 && a.bonds.len() >= 3 && !has_neg
+        let onium_n = ((a.z == 7 && a.bonds.len() >= 3) || (matches!(a.z, 8 | 15 | 16) && a.bonds.len() >= 2)) && a.charge == 1 && a.num_h == 0 && !has_neg
             // C neutralises a cation with an acidic or mobile-H donor (`/p+1`, not reproduced): only isolated donors (no double bond next to them) are safe
             && (!HAS_HALIDE.load(std::sync::atomic::Ordering::Relaxed) && !at.iter().any(|x| x.charge == 0 && x.num_h >= 1 && match x.z {
                 16 => true,
