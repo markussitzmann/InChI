@@ -1625,11 +1625,59 @@ fn charge_points(at: &[InpAtom]) -> (Vec<bool>, std::collections::HashSet<(usize
     let n = at.len();
     let mut cp = vec![false; n];
     let mut alt: std::collections::HashSet<(usize, usize)> = std::collections::HashSet::new();
-    let neutral_val = |a: &InpAtom| match a.el_number { 7 | 15 => Some((3i32, 3i32)), _ => None };
+    // size of the ring system (atoms joined by ring bonds) of each atom
+    let rs_size: Vec<usize> = {
+        let comp_without = |a: usize, b: usize| -> bool {
+            let mut seen = vec![false; n];
+            seen[a] = true;
+            let mut st = vec![a];
+            while let Some(u) = st.pop() {
+                for k in 0..at[u].valence as usize {
+                    let w = at[u].neighbor[k] as usize;
+                    if (u == a && w == b) || (u == b && w == a) || seen[w] {
+                        continue;
+                    }
+                    seen[w] = true;
+                    st.push(w);
+                }
+            }
+            seen[b]
+        };
+        let mut lab = vec![usize::MAX; n];
+        let mut cnt: Vec<usize> = Vec::new();
+        for i in 0..n {
+            if lab[i] != usize::MAX {
+                continue;
+            }
+            let id = cnt.len();
+            cnt.push(0);
+            let mut st = vec![i];
+            lab[i] = id;
+            while let Some(u) = st.pop() {
+                cnt[id] += 1;
+                for k in 0..at[u].valence as usize {
+                    let w = at[u].neighbor[k] as usize;
+                    if lab[w] == usize::MAX && comp_without(u, w) {
+                        lab[w] = id;
+                        st.push(w);
+                    }
+                }
+            }
+        }
+        (0..n).map(|i| cnt[lab[i]]).collect()
+    };
+    let neutral_val_i = |i: usize| -> Option<(i32, i32)> {
+        let a = &at[i];
+        match a.el_number {
+            7 | 15 => Some((3, 3)),
+            8 | 16 | 34 | 52 if a.valence == 2 && rs_size[i] >= 5 => Some((2, 2)),
+            _ => None,
+        }
+    };
     let nh = |a: &InpAtom| a.num_h as i32;
     let charged_cand = |i: usize| -> bool {
         let a = &at[i];
-        let Some((nv, nbv)) = neutral_val(a) else { return false };
+        let Some((nv, nbv)) = neutral_val_i(i) else { return false };
         a.charge == 1 && (a.valence as i32) < a.chem_bonds_valence as i32 && a.chem_bonds_valence as i32 + nh(a) == nbv + 1 && {
             let nb = a.valence as i32 + nh(a);
             nb == nv || nb == nv - 1
@@ -1637,7 +1685,7 @@ fn charge_points(at: &[InpAtom]) -> (Vec<bool>, std::collections::HashSet<(usize
     };
     let neutral_cand = |i: usize| -> bool {
         let a = &at[i];
-        let Some((nv, nbv)) = neutral_val(a) else { return false };
+        let Some((nv, nbv)) = neutral_val_i(i) else { return false };
         let neg = (a.charge == -1) as i32;
         (a.charge == 0 || a.charge == -1) && a.chem_bonds_valence as i32 + nh(a) + neg == nbv && {
             let nb = a.valence as i32 + nh(a) + neg;
