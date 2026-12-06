@@ -489,7 +489,7 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
                         continue;
                     }
                     if std::env::var("TAUT_DEBUG").is_ok() { eprintln!("GUARD d={} z={}{} v1={} v2={}", d, at[v1].z, at[v2].z, v1, v2); }
-                    if d == 4 && (group[v1] == 0) != (group[v2] == 0) && { let free = if group[v1] == 0 { v1 } else { v2 }; (at[free].z == 8 || (at[free].z == 7 && at[free].num_h > 0)) && { let gs = if group[v1] != 0 { group[v1] } else { group[v2] }; !((0..n).filter(|&x| group[x] == gs).count() > 2 && gs > 1) } } && matches!((at[v1].z, at[v2].z), (7, 8) | (8, 7)) {
+                    if (d == 4 || (d == 3 && { let free = if group[v1] == 0 { v1 } else { v2 }; !at[free].bonds.iter().any(|&(w, _)| at[w].z == 16) })) && (group[v1] == 0) != (group[v2] == 0) && { let free = if group[v1] == 0 { v1 } else { v2 }; (at[free].z == 8 || (at[free].z == 7 && at[free].num_h > 0)) && { let gs = if group[v1] != 0 { group[v1] } else { group[v2] }; !((0..n).filter(|&x| group[x] == gs).count() > 2 && gs > 1) } } && matches!((at[v1].z, at[v2].z), (7, 8) | (8, 7)) {
                         skipped4.push((v1, v2));
                         continue;
                     }
