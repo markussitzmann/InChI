@@ -1217,6 +1217,35 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                             }
                             { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO ring-equiv {}", line!()); } return Err(Unsupported::Stereo) };
                         }
+                        // equivalent substituents that are pendant subtrees (isobutenyl =C(CH3)2, =CCl2, =C(CF3)2): swapping them is an automorphism
+                        // fixing everything else, so no other stereo can break the tie and the bond is never stereogenic
+                        let pendant = |sv: &Vec<usize>, l: usize, other: usize| -> bool {
+                            if !(sv.len() == 2 && st_symm[lc(sv[0])] == st_symm[lc(sv[1])]) {
+                                return false;
+                            }
+                            let comp = |start: usize| -> Vec<usize> {
+                                let mut seen = vec![false; m];
+                                seen[l] = true;
+                                seen[start] = true;
+                                let mut st = vec![start];
+                                let mut out = vec![start];
+                                while let Some(u) = st.pop() {
+                                    for &w in &cadj[u] {
+                                        if !seen[w] {
+                                            seen[w] = true;
+                                            st.push(w);
+                                            out.push(w);
+                                        }
+                                    }
+                                }
+                                out
+                            };
+                            let (c1, c2) = (comp(lc(sv[0])), comp(lc(sv[1])));
+                            !c1.contains(&other) && !c2.contains(&other) && !c1.iter().any(|x| c2.contains(x)) && c1.len() == c2.len()
+                        };
+                        if tgroups.is_empty() && ((!distinct(&sa) && pendant(&sa, li, lj)) || (!distinct(&sb) && pendant(&sb, lj, li))) {
+                            continue;
+                        }
                         sym_ends += 1; // not stereogenic by constitution, unless other stereo breaks the tie
                         if ring_eq(&sa, li) || ring_eq(&sb, lj) {
                             let (end_l, other_a) = if ring_eq(&sa, li) { (li, ib) } else { (lj, ia) };
