@@ -1083,12 +1083,26 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         }
                         continue;
                     }
+                    let cp_mode = !coincident && !has_radical && p_total == 0 && !betaine && !atoms_in.iter().any(|x| x.el_number == 1);
+                    if cp_mode && members.iter().any(|&g| atoms_in[idx[g]].charge != 0) {
+                        let (cpv, altb, all_known) = charge_points(atoms_in);
+                        let donor_any = !tgroups.is_empty() || (0..atoms_in.len()).any(|x| matches!(atoms_in[x].el_number, 7 | 8 | 16) && (num_h[x] > 0));
+                        if !all_known || donor_any {
+                            // not understood: fall through to the old rule
+                        } else if cpv[ia] || cpv[ib] {
+                            continue; // C: atoms that can lose/gain a (+) charge are no stereo-bond ends
+                        }
+                        // a bond on the alternating path of a (+) movement becomes an alternating bond: not stereo unless it lies in a ring system
+                        if all_known && !donor_any && altb.contains(&(ia.min(ib), ia.max(ib))) && ring == usize::MAX {
+                            continue;
+                        }
+                    }
                     if coincident || has_radical || (members.iter().any(|&g| atoms_in[idx[g]].charge != 0) && {
                         // only saturated onium centres (quaternary N+/P+ without double bonds) and no N/O/S-H donor anywhere:
                         // delocalised cations (iminium, amidinium) lose the bond stereo in C, and quats with mobile-H groups move a proton (/p+1)
                         let saturated = members.iter().all(|&g| { let x = &atoms_in[idx[g]]; x.charge == 0 || (x.charge == 1 && matches!(x.el_number, 7 | 15) && (0..x.valence as usize).all(|q| x.bond_type[q] == 1)) || (x.charge == -1 && x.el_number == 5 && (0..x.valence as usize).all(|q| x.bond_type[q] == 1)) });
                         let donor = !tgroups.is_empty() || (0..atoms_in.len()).any(|x| matches!(atoms_in[x].el_number, 7 | 8 | 16) && (num_h[x] > 0));
-                        !saturated || donor || p_total != 0 || betaine
+                        (!saturated && !(cp_mode && charge_points(atoms_in).2)) || donor || p_total != 0 || betaine
                     }) {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
@@ -1605,6 +1619,64 @@ fn polycyclic_at(adj: &[Vec<usize>], v: usize) -> bool {
 }
 
 /// True if `u` and `w` (both neighbours of `c`) are connected by a path avoiding `c` (so `c`, `u`, `w` share a ring).
+/// Charge-group points (`c_point` of ichitaut.c `MarkChargeGroups`): a (+) candidate (N+/P+ with a double bond) and a neutral candidate of
+/// the same element that the positive charge can move to along an alternating path (D,S,D,...,S). C refuses such atoms as ends of stereo bonds.
+fn charge_points(at: &[InpAtom]) -> (Vec<bool>, std::collections::HashSet<(usize, usize)>, bool) {
+    let n = at.len();
+    let mut cp = vec![false; n];
+    let mut alt: std::collections::HashSet<(usize, usize)> = std::collections::HashSet::new();
+    let neutral_val = |a: &InpAtom| match a.el_number { 7 | 15 => Some((3i32, 3i32)), _ => None };
+    let nh = |a: &InpAtom| a.num_h as i32;
+    let charged_cand = |i: usize| -> bool {
+        let a = &at[i];
+        let Some((nv, nbv)) = neutral_val(a) else { return false };
+        a.charge == 1 && (a.valence as i32) < a.chem_bonds_valence as i32 && a.chem_bonds_valence as i32 + nh(a) == nbv + 1 && {
+            let nb = a.valence as i32 + nh(a);
+            nb == nv || nb == nv - 1
+        }
+    };
+    let neutral_cand = |i: usize| -> bool {
+        let a = &at[i];
+        let Some((nv, nbv)) = neutral_val(a) else { return false };
+        let neg = (a.charge == -1) as i32;
+        (a.charge == 0 || a.charge == -1) && a.chem_bonds_valence as i32 + nh(a) + neg == nbv && {
+            let nb = a.valence as i32 + nh(a) + neg;
+            nb == nv || nb == nv - 1
+        }
+    };
+    for i in 0..n {
+        if !charged_cand(i) {
+            continue;
+        }
+        // DFS over alternating paths: bonds D,S,D,S,...; ends with an S bond into a neutral candidate of the same element
+        let mut stack: Vec<(usize, Vec<usize>)> = vec![(i, vec![i])];
+        while let Some((u, path)) = stack.pop() {
+            let want: u8 = if path.len() % 2 == 1 { 2 } else { 1 };
+            for k in 0..at[u].valence as usize {
+                let w = at[u].neighbor[k] as usize;
+                if at[u].bond_type[k] != want || path.contains(&w) {
+                    continue;
+                }
+                if want == 1 && at[w].el_number == at[i].el_number && neutral_cand(w) {
+                    cp[i] = true;
+                    cp[w] = true;
+                    for pr in path.windows(2) {
+                        alt.insert((pr[0].min(pr[1]), pr[0].max(pr[1])));
+                    }
+                    alt.insert((u.min(w), u.max(w)));
+                }
+                if at[w].charge == 0 && path.len() < 40 {
+                    let mut np = path.clone();
+                    np.push(w);
+                    stack.push((w, np));
+                }
+            }
+        }
+    }
+    let all_known = (0..n).all(|i| at[i].charge == 0 || charged_cand(i) || (at[i].valence == 0 && at[i].charge == -1));
+    (cp, alt, all_known)
+}
+
 fn ring_through(adj: &[Vec<usize>], c: usize, u: usize, w: usize) -> bool {
     let mut seen = vec![false; adj.len()];
     seen[c] = true;
