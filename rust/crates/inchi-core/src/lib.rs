@@ -967,7 +967,13 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                                 !chain(a, ib) && !chain(b, ia)
                             }
                             (6, 7) => { let ce = if a.el_number == 6 { a } else { b }; doubles(ce) > 1 && doubles(if a.el_number == 6 { b } else { a }) == 1 }
-                            (7, 16) => no_donor,
+                            (7, 16) => no_donor || ({
+                                let sa = if a.el_number == 16 { a } else { b };
+                                !(0..sa.valence as usize).any(|q| {
+                                    let o = sa.neighbor[q] as usize;
+                                    matches!(atoms_in[o].el_number, 7 | 8) && keep[o] && tgroups.iter().any(|t| t.endpoints.contains(&local[&newidx[o]]))
+                                })
+                            }),
                             _ => false,
                         };
                         if skip { continue; }
