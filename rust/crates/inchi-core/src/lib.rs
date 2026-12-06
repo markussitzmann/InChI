@@ -137,6 +137,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     let mut imin_reach = false;
     let mut imin_bonds: Vec<(usize, usize)> = Vec::new();
     let mut betaine = false;
+    let mut prim_pair: Option<(usize, usize)> = None;
     let mut dead_h = vec![false; atoms_in.len()];
     {
         let charged: Vec<usize> = (0..atoms_in.len()).filter(|&i| atoms_in[i].charge != 0 && !nitro[i] && !(atoms_in[i].valence == 0 && matches!(atoms_in[i].el_number, 3 | 11 | 19 | 37 | 55))).collect();
@@ -291,6 +292,11 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         if !betaine && !imin_applied && charged.len() == 1 && n_onium == 1 && !atoms_in.iter().any(|x| x.el_number == 1) && !atoms_in.iter().any(|x| x.radical != 0) {
             let donors: Vec<usize> = (0..atoms_in.len()).filter(|&i| matches!(atoms_in[i].el_number, 7 | 8 | 16) && atoms_in[i].charge == 0 && atoms_in[i].num_h > 0).collect();
             let is_cooh = |o: usize| { let b = &atoms_in[o]; b.el_number == 8 && b.valence == 1 && b.num_h == 1 && b.bond_type[0] == 1 && { let c = &atoms_in[b.neighbor[0] as usize]; c.el_number == 6 && c.charge == 0 && (0..c.valence as usize).any(|k| c.bond_type[k] == 2 && atoms_in[c.neighbor[k] as usize].el_number == 8) } };
+            let prim = donors.len() == 1 && atoms_in[donors[0]].el_number == 7 && atoms_in[donors[0]].num_h == 2 && atoms_in[donors[0]].valence == 1 && atoms_in[donors[0]].bond_type[0] == 1 && {
+                let c = atoms_in[donors[0]].neighbor[0] as usize;
+                let ca = &atoms_in[c];
+                ca.el_number == 6 && ca.charge == 0 && (0..ca.valence as usize).filter(|&k| ca.bond_type[k] == 2 && atoms_in[ca.neighbor[k] as usize].el_number == 8 && atoms_in[ca.neighbor[k] as usize].valence == 1).count() == 1
+            };
             if donors.len() >= 2 && donors.iter().all(|&d| is_cooh(d)) {
                 let o = donors[0];
                 owned[o].num_h -= 1;
@@ -304,6 +310,25 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 let o = donors[0];
                 owned[o].num_h -= 1;
                 owned[o].charge = -1;
+                p_total += 1;
+                betaine = true;
+                imin_applied = true;
+            } else if prim {
+                let n = donors[0];
+                let c = atoms_in[n].neighbor[0] as usize;
+                let o = (0..atoms_in[c].valence as usize).map(|k| atoms_in[c].neighbor[k] as usize).find(|&w| atoms_in[w].el_number == 8 && atoms_in[w].valence == 1 && (0..atoms_in[w].valence as usize).any(|k| atoms_in[w].bond_type[k] == 2)).unwrap();
+                let setb = |owned: &mut Vec<InpAtom>, x: usize, y: usize, t: u8| {
+                    let k = (0..owned[x].valence as usize).find(|&k| owned[x].neighbor[k] as usize == y).unwrap();
+                    owned[x].bond_type[k] = t;
+                };
+                setb(&mut owned, n, c, 2); setb(&mut owned, c, n, 2);
+                setb(&mut owned, c, o, 1); setb(&mut owned, o, c, 1);
+                imin_bonds.push((n.min(c), n.max(c)));
+                owned[n].num_h -= 1;
+                owned[n].chem_bonds_valence += 1;
+                owned[o].charge = -1;
+                owned[o].chem_bonds_valence -= 1;
+                prim_pair = Some((n, o));
                 p_total += 1;
                 betaine = true;
                 imin_applied = true;
@@ -589,6 +614,12 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             }
         }
         let mut is_ep = vec![false; m];
+        if let (true, Some((pn, po)), true) = (betaine, prim_pair, tgroups.is_empty()) {
+            // primary amide N-H2 that lost one H: the imidate N(H)=C-O(-) is an endpoint pair with one mobile H
+            if let (Some(a), Some(b)) = (members.iter().position(|&g| idx[g] == pn), members.iter().position(|&g| idx[g] == po)) {
+                tgroups.push(taut::TGroup { endpoints: vec![a.min(b), a.max(b)], num_h: 1 });
+            }
+        }
         if betaine && !tgroups.is_empty() {
             // the anion (carboxylate/phosphate O-) and its sibling terminal O/S atoms join every mobile-H group of the component
             let mut eps: Vec<usize> = tgroups.iter().flat_map(|g| g.endpoints.iter().cloned()).collect();
