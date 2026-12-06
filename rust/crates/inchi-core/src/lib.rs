@@ -738,6 +738,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         let mut undef_uncertain = false;
         let mut imine_bonds: Vec<(u16, u16)> = Vec::new();
         let mut ring_pair_ranks: Vec<u16> = Vec::new();
+            let mut tie_ranks: Vec<u16> = Vec::new();
         let mut ring_pair_locals: Vec<(u16, usize)> = Vec::new();
         let mut bstereo: Vec<(u16, u16, i8)> = Vec::new();
         let mut meso = false;
@@ -878,7 +879,16 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 }).collect();
                 let mut syms: Vec<u16> = ks.iter().cloned().filter(|&k| keep[a.neighbor[k] as usize]).map(|k| st_symm[local[&newidx[a.neighbor[k] as usize]]]).collect();
                 syms.sort_unstable();
-                if syms.windows(2).any(|w| w[0] == w[1]) {
+                let tie_ok = {
+                    let mut u = syms.clone();
+                    u.dedup();
+                    let nbl2: Vec<usize> = ks.iter().cloned().filter(|&k| keep[a.neighbor[k] as usize]).map(|k| local[&newidx[a.neighbor[k] as usize]]).collect();
+                    u.len() + 1 == syms.len() && nbl2.iter().enumerate().any(|(x, &u1)| nbl2.iter().skip(x + 1).any(|&w| st_symm[u1] == st_symm[w] && ring_through(&cadj, li, u1, w)))
+                };
+                if syms.windows(2).any(|w| w[0] == w[1]) && tie_ok {
+                    tie_ranks.push(c.canon_rank[li]);
+                }
+                if syms.windows(2).any(|w| w[0] == w[1]) && !tie_ok {
                     { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                 }
                 nb.sort_unstable();
@@ -991,6 +1001,19 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         }
                     }
                 }
+            }
+            if !tie_ranks.is_empty() {
+                // ring centres with two equivalent ring neighbours (cis/trans 1,4-disubstituted rings): C numbers the equivalent arms
+                // so that the first parity is '-'; one automorphism flips every such centre, and the mirror image is the same compound
+                if stereo.len() != tie_ranks.len() || stereo.len() < 2 {
+                    { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO tie-mixed {}", line!()); } return Err(Unsupported::Stereo) };
+                }
+                if stereo[0].1 == 2 {
+                    for e in stereo.iter_mut() {
+                        e.1 = 3 - e.1;
+                    }
+                }
+                meso = true;
             }
             // cis/trans double bonds between sp2 carbons
             for (li, &g) in members.iter().enumerate() {
