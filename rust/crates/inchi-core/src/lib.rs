@@ -918,6 +918,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     }
                     [dx, dy, dz]
                 };
+                let mut ovl = false;
                 {
                     // two neighbours in (nearly) the same direction (e.g. an explicit H drawn on top of a bond)
                     let ang: Vec<f64> = ks.iter().map(|&k| { let q = pos(k); q[1].atan2(q[0]) }).collect();
@@ -928,10 +929,19 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                                 d = 2.0 * std::f64::consts::PI - d;
                             }
                             if d < 0.02 {
+                                if st_symm.len() == m {
+                                    ovl = true; // C: ambiguous geometry, the parity is omitted (undefined)
+                                    break;
+                                }
                                 { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO overlap {}", line!()); } return Err(Unsupported::Stereo) };
                             }
                         }
                     }
+                }
+                if ovl {
+                    undefined_centre = true;
+                    undef_ranks.push(c.canon_rank[li]);
+                    continue;
                 }
                 let mut p: Vec<[f64; 3]> = nb.iter().map(|&(_, k)| pos(k)).collect();
                 if vv == 3 {
