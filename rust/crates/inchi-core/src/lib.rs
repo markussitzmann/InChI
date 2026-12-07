@@ -820,7 +820,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         let ring_pair = nbl.iter().enumerate().any(|(x, &u)| nbl.iter().skip(x + 1).any(|&w| st_symm[u] == st_symm[w] && ring_through(&cadj, li, u, w)));
                         // equivalent neighbours that are stereocentres themselves (S/P/As/Se, N+) make this centre pseudo-asymmetric
                         let nb_atoms: Vec<usize> = (0..v).filter(|&k| keep[a.neighbor[k] as usize]).map(|k| a.neighbor[k] as usize).collect();
-                        if nb_atoms.iter().enumerate().any(|(x, &u)| nb_atoms.iter().skip(x + 1).any(|&w| st_symm[local[&newidx[u]]] == st_symm[local[&newidx[w]]] && (matches!(atoms_in[u].el_number, 15 | 16 | 33 | 34) || (atoms_in[u].el_number == 7 && atoms_in[u].charge != 0)))) {
+                        if nb_atoms.iter().enumerate().any(|(x, &u)| nb_atoms.iter().skip(x + 1).any(|&w| st_symm[local[&newidx[u]]] == st_symm[local[&newidx[w]]] && (matches!(atoms_in[u].el_number, 15 | 33) || (matches!(atoms_in[u].el_number, 16 | 34) && (atoms_in[u].valence >= 3 || atoms_in[u].charge != 0)) || (atoms_in[u].el_number == 7 && atoms_in[u].charge != 0)))) {
                             { undef_uncertain = true; if std::env::var("ST_DEBUG").is_ok() { eprintln!("UNC {}", line!()); } }
                         }
                         let eq_nonring = nbl.iter().enumerate().any(|(x, &u)| nbl.iter().skip(x + 1).any(|&w| st_symm[u] == st_symm[w] && !ring_through(&cadj, li, u, w)));
