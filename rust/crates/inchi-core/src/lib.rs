@@ -1252,6 +1252,9 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                             if tgroups.iter().any(|t| t.endpoints.contains(&li) || t.endpoints.contains(&lj)) {
                                 continue; // the double bond of a mobile-H endpoint is no stereo bond in C
                             }
+                            if a.el_number == 6 && b.el_number == 6 && [(&sa, li), (&sb, lj)].iter().any(|&(sv, l)| subst_ring(sv, l) && sv.iter().all(|&o| (0..atoms_in[o].valence as usize).any(|q| { let nb = atoms_in[o].neighbor[q] as usize; keep[nb] && tgroups.iter().any(|t| t.endpoints.contains(&lc(nb))) }))) {
+                                continue; // both equivalent ring neighbours are mobile-H endpoints of one group: the bond ends are constitutionally equal
+                            }
                             { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO ring-equiv {}", line!()); } return Err(Unsupported::Stereo) };
                         }
                         // equivalent substituents that are pendant subtrees (isobutenyl =C(CH3)2, =CCl2, =C(CF3)2): swapping them is an automorphism
