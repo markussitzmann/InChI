@@ -1458,7 +1458,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             // only double-bond stereo defined: C lists no `?` for undefined stereocentres
             let bond_only = stereo.is_empty() && !bstereo.is_empty();
             if (undefined_centre || undef_uncertain) && !(stereo.is_empty() && bstereo.is_empty()) && !bond_only {
-                if !bstereo.is_empty() || undef_uncertain || undef_ranks.len() > 4 || stereo.len() > 20 {
+                if undef_uncertain || undef_ranks.len() > 4 || stereo.len() > 20 {
                     if std::env::var("ST_DEBUG").is_ok() { eprintln!("UNDEF b={} unc={} nu={} ns={}", !bstereo.is_empty(), undef_uncertain, undef_ranks.len(), stereo.len()); }
                     { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                 }
