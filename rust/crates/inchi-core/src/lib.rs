@@ -211,7 +211,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         if n_onium > 0 && n_onium != charged.len() && !betaine && !(charged.len() == 2 && n_onium == 1) {
             return Err(Unsupported::Charge);
         }
-        if n_onium == 0 && charged.len() > 1 && !charged.iter().all(|&i| { let a = &atoms_in[i]; a.charge == -1 || (0..a.valence as usize).all(|k| atoms_in[a.neighbor[k] as usize].el_number == 6 || atoms_in[a.neighbor[k] as usize].el_number == 1) }) {
+        if n_onium == 0 && charged.len() > 1 && !charged.iter().all(|&i| { let a = &atoms_in[i]; a.charge == -1 || (0..a.valence as usize).all(|k| atoms_in[a.neighbor[k] as usize].el_number == 6 || atoms_in[a.neighbor[k] as usize].el_number == 1) || (a.el_number == 7 && a.charge == 1 && a.num_h >= 1 && charged.iter().all(|&j| atoms_in[j].charge == 1 || (atoms_in[j].valence == 0 && matches!(atoms_in[j].el_number, 9 | 17 | 35 | 53))) && charged.iter().any(|&j| atoms_in[j].charge == -1)) }) {
             return Err(Unsupported::Charge); // several/mixed charges: C's behaviour not reproduced yet
         }
         let zw_enol = betaine && charged.len() == 2 && n_onium == 1 && !(0..atoms_in.len()).any(|i| atoms_in[i].el_number == 1)
