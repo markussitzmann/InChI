@@ -1380,7 +1380,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 }
                 bstereo.sort_unstable();
             }
-            if either_seen && !bstereo.is_empty() && !either_bonds_other && st_symm.len() == m && stereo.is_empty() {
+            if either_seen && !bstereo.is_empty() && !either_bonds_other && st_symm.len() == m {
                 for &(h, l) in &either_bonds {
                     bstereo.push((h, l, 3));
                 }
