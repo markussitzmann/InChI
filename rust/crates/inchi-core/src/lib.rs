@@ -373,7 +373,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 }
             }
         }
-        if betaine && !imin_applied && charged.iter().any(|&i| is_onium(&atoms_in[i]) && (0..atoms_in[i].valence as usize).any(|k| atoms_in[i].bond_type[k] != 1)) {
+        if betaine && !imin_applied && charged.iter().any(|&i| is_onium(&atoms_in[i]) && (0..atoms_in[i].valence as usize).any(|k| atoms_in[i].bond_type[k] != 1)) && !(!(0..atoms_in.len()).any(|x| matches!(atoms_in[x].el_number, 7 | 8 | 16) && atoms_in[x].charge == 0 && (atoms_in[x].num_h > 0 || (0..atoms_in[x].valence as usize).any(|k| atoms_in[atoms_in[x].neighbor[k] as usize].el_number == 1)))) {
             return Err(Unsupported::Charge); // zwitterion with an iminium/aromatic cation: C moves the proton of its donor first (not reproduced)
         }
         if !betaine && !imin_applied && !imin_reach && charged.len() == 1 && n_onium == 1 {
