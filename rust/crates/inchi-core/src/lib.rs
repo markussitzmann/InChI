@@ -827,6 +827,13 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                             undef_uncertain = true; // a neighbour's wedge ends here: C may still derive a parity
                         } else if sy.windows(2).all(|w| w[0] != w[1]) {
                             { undefined_centre = true; undef_ranks.push(c.canon_rank[li]); }
+                        } else if polycyclic_at(&cadj, li) && !eq_nonring && {
+                            // the equivalent pair are sp2 ring atoms (fluorene C9, dibenzosuberane-like): not a cage bridgehead, not stereogenic
+                            sy.windows(2).filter(|w| w[0] == w[1]).count() == 1 && nbl.iter().enumerate().any(|(x, &u)| nbl.iter().skip(x + 1).any(|&w| st_symm[u] == st_symm[w]
+                                && cadj[u].iter().any(|&xa| xa != li && cadj[xa].iter().any(|&ya| ya != u && ya != li && cadj[ya].contains(&w) && !cadj[u].contains(&ya) && !cadj[w].contains(&xa)))
+                                && [u, w].iter().all(|&e| (0..atoms_in[idx[members[e]]].valence as usize).any(|q| atoms_in[idx[members[e]]].bond_type[q] == 2 || atoms_in[idx[members[e]]].bond_type[q] == 4))))
+                        } {
+                            // no stereocentre
                         } else if (polycyclic_at(&cadj, li) && !eq_nonring && {
                             // class sizes [1,1,2], [1,2] or [1,3]: bridgeheads of cages (adamantane etc.)
                             let mut sz: Vec<usize> = Vec::new();
