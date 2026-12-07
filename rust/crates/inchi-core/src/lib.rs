@@ -1284,9 +1284,9 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                                 out
                             };
                             let (c1, c2) = (comp(lc(sv[0])), comp(lc(sv[1])));
-                            !c1.contains(&other) && !c2.contains(&other) && !c1.iter().any(|x| c2.contains(x)) && c1.len() == c2.len()
+                            !c1.contains(&other) && !c2.contains(&other) && !c1.iter().any(|x| c2.contains(x)) && c1.len() == c2.len() && (tgroups.is_empty() || !tgroups.iter().any(|t| t.endpoints.iter().any(|&e| atoms_in[idx[members[e]]].el_number == 7 && (0..m).filter(|&x| st_symm[x] == st_symm[e]).count() > 1)) || !c1.iter().chain(c2.iter()).any(|&x| tgroups.iter().any(|t| t.endpoints.contains(&x))))
                         };
-                        if (tgroups.is_empty() || (!tgroups.iter().any(|t| t.endpoints.iter().any(|&e| atoms_in[idx[members[e]]].el_number == 7 && (0..m).filter(|&x| st_symm[x] == st_symm[e]).count() > 1)))) && ((!distinct(&sa) && pendant(&sa, li, lj)) || (!distinct(&sb) && pendant(&sb, lj, li))) {
+                        if ((!distinct(&sa) && pendant(&sa, li, lj)) || (!distinct(&sb) && pendant(&sb, lj, li))) {
                             continue;
                         }
                         sym_ends += 1; // not stereogenic by constitution, unless other stereo breaks the tie
