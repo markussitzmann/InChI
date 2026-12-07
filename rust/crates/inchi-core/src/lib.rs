@@ -743,6 +743,8 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         let mut bstereo: Vec<(u16, u16, i8)> = Vec::new();
         let mut meso = false;
         let mut either_seen = false;
+        let mut either_bonds: Vec<(u16, u16)> = Vec::new();
+        let mut either_bonds_other = false;
         let mut sym_ring_eq = false;
         let mut sym_ring_eq_rp = false;
         let mut ring_pend: Vec<(usize, u16, u16)> = Vec::new();
@@ -1304,6 +1306,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     }
                     if a.bond_stereo[k] == 3 && a.bond_type[k] == 2 {
                         either_seen = true;
+                        { let (r1, r2) = (c.canon_rank[li], c.canon_rank[lj]); if !tgroups.iter().any(|t| t.endpoints.contains(&li) || t.endpoints.contains(&lj)) { either_bonds.push((r1.max(r2), r1.min(r2))); } else { either_bonds_other = true; } }
                         continue; // 'either' double bond: no stereo layer unless other bond stereo exists (then `?`)
                     }
                     if a.bond_stereo[k] == 3 || a.bond_type[k] != 2 {
@@ -1376,6 +1379,13 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     }
                 }
                 bstereo.sort_unstable();
+            }
+            if either_seen && !bstereo.is_empty() && !either_bonds_other && st_symm.len() == m && stereo.is_empty() {
+                for &(h, l) in &either_bonds {
+                    bstereo.push((h, l, 3));
+                }
+                bstereo.sort_unstable();
+                either_seen = false;
             }
             if either_seen && !bstereo.is_empty() {
                 { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO either+bond {}", line!()); } return Err(Unsupported::Stereo) };
