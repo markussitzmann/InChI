@@ -1100,6 +1100,9 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         }
                         dist[lj]
                     };
+                    if ((a.el_number == 15 && b.el_number == 7) || (b.el_number == 15 && a.el_number == 7)) && a.charge == 0 && b.charge == 0 && ring != usize::MAX {
+                        continue; // P=N in a ring (phosphazenes): no stereo bond in C
+                    }
                     if ring != usize::MAX {
                         if ring + 1 < 8 {
                             continue;
