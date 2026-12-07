@@ -1216,7 +1216,8 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     if sym_iminium {
                         continue; // C=N+R2 with equivalent R: no stereo bond
                     }
-                    if !c_n && ((a.el_number != 6 && sb.len() == 2) || (b.el_number != 6 && sa.len() == 2)) {
+                    let iminium_ok = tgroups.is_empty() && { let e = |x: &InpAtom, sx: &Vec<usize>, y: &InpAtom, sy: &Vec<usize>| x.el_number == 7 && x.charge == 1 && x.num_h == 0 && sx.len() == 2 && y.el_number == 6 && sy.len() == 2; e(a, &sa, b, &sb) || e(b, &sb, a, &sa) };
+                    if !c_n && !iminium_ok && ((a.el_number != 6 && sb.len() == 2) || (b.el_number != 6 && sa.len() == 2)) {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) }; // C=N, N=N ...: lone-pair rules not implemented
                     }
                     let lc = |o: usize| local[&newidx[o]];
