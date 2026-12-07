@@ -820,11 +820,11 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         // equivalent neighbours that are stereocentres themselves (S/P/As/Se, N+) make this centre pseudo-asymmetric
                         let nb_atoms: Vec<usize> = (0..v).filter(|&k| keep[a.neighbor[k] as usize]).map(|k| a.neighbor[k] as usize).collect();
                         if nb_atoms.iter().enumerate().any(|(x, &u)| nb_atoms.iter().skip(x + 1).any(|&w| st_symm[local[&newidx[u]]] == st_symm[local[&newidx[w]]] && (matches!(atoms_in[u].el_number, 15 | 16 | 33 | 34) || (atoms_in[u].el_number == 7 && atoms_in[u].charge != 0)))) {
-                            undef_uncertain = true;
+                            { undef_uncertain = true; if std::env::var("ST_DEBUG").is_ok() { eprintln!("UNC {}", line!()); } }
                         }
                         let eq_nonring = nbl.iter().enumerate().any(|(x, &u)| nbl.iter().skip(x + 1).any(|&w| st_symm[u] == st_symm[w] && !ring_through(&cadj, li, u, w)));
                         if sy.windows(2).all(|w| w[0] != w[1]) && (0..v).any(|k| a.bond_stereo[k] < 0) {
-                            undef_uncertain = true; // a neighbour's wedge ends here: C may still derive a parity
+                            { undef_uncertain = true; if std::env::var("ST_DEBUG").is_ok() { eprintln!("UNC {}", line!()); } } // a neighbour's wedge ends here: C may still derive a parity
                         } else if sy.windows(2).all(|w| w[0] != w[1]) {
                             { undefined_centre = true; undef_ranks.push(c.canon_rank[li]); }
                         } else if polycyclic_at(&cadj, li) && !eq_nonring && {
@@ -834,6 +834,23 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                                 && [u, w].iter().all(|&e| (0..atoms_in[idx[members[e]]].valence as usize).any(|q| atoms_in[idx[members[e]]].bond_type[q] == 2 || atoms_in[idx[members[e]]].bond_type[q] == 4))))
                         } {
                             // no stereocentre
+                        } else if polycyclic_at(&cadj, li) && !eq_nonring && sy.windows(2).filter(|w| w[0] == w[1]).count() == 1 && nbl.iter().enumerate().any(|(x, &u)| nbl.iter().skip(x + 1).any(|&w| st_symm[u] == st_symm[w] && {
+                            // spiro centre: the ring through the equivalent pair is closed off once the centre is removed
+                            let mut seen = vec![false; m];
+                            seen[li] = true;
+                            seen[u] = true;
+                            let mut st = vec![u];
+                            while let Some(q) = st.pop() {
+                                for &r in &cadj[q] {
+                                    if !seen[r] {
+                                        seen[r] = true;
+                                        st.push(r);
+                                    }
+                                }
+                            }
+                            seen[w] && nbl.iter().all(|&o| o == u || o == w || !seen[o]) && (0..m).all(|x| !seen[x] || x == li || cadj[x].len() <= 2)
+                        })) {
+                            // spiro: not stereogenic, no `?`
                         } else if (polycyclic_at(&cadj, li) && !eq_nonring && {
                             // class sizes [1,1,2], [1,2] or [1,3]: bridgeheads of cages (adamantane etc.)
                             let mut sz: Vec<usize> = Vec::new();
@@ -849,7 +866,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                             sz.sort_unstable();
                             sz == [1, 1, 2] || sz == [1, 2] || sz == [1, 3]
                         }) {
-                            undef_uncertain = true; // C marks cage bridgeheads `?` but not spiro/fused look-alikes: not understood
+                            { undef_uncertain = true; if std::env::var("ST_DEBUG").is_ok() { eprintln!("UNC {}", line!()); } } // C marks cage bridgeheads `?` but not spiro/fused look-alikes: not understood
                         } else if ring_pair && {
                             let mut u = sy.clone();
                             u.dedup();
