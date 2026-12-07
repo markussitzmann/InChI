@@ -743,6 +743,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         let mut bstereo: Vec<(u16, u16, i8)> = Vec::new();
         let mut meso = false;
         let mut either_seen = false;
+        let mut cage_unc = false;
         let mut either_bonds: Vec<(u16, u16)> = Vec::new();
         let mut either_bonds_other = false;
         let mut sym_ring_eq = false;
@@ -866,7 +867,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                             sz.sort_unstable();
                             sz == [1, 1, 2] || sz == [1, 2] || sz == [1, 3]
                         }) {
-                            { undef_uncertain = true; if std::env::var("ST_DEBUG").is_ok() { eprintln!("UNC {}", line!()); } } // C marks cage bridgeheads `?` but not spiro/fused look-alikes: not understood
+                            if sy.len() == 3 { cage_unc = true; } else { undef_uncertain = true; } if std::env::var("ST_DEBUG").is_ok() { eprintln!("UNC {}", line!()); } // C marks cage bridgeheads `?` but not spiro/fused look-alikes: not understood
                         } else if ring_pair && {
                             let mut u = sy.clone();
                             u.dedup();
@@ -1410,6 +1411,16 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 }
                 bstereo.sort_unstable();
                 either_seen = false;
+            }
+            if cage_unc && st_symm.len() == m {
+                // a cage/bridgehead centre with equivalent neighbours is pseudo-asymmetric (C: `?`) only when a stereocentre sits on the
+                // equivalent arms (a defined centre with a constitutional mate); otherwise it is simply not stereogenic
+                let mate = |r: u16| (0..m).find(|&l| c.canon_rank[l] == r).map_or(true, |l| (0..m).filter(|&x| st_symm[x] == st_symm[l]).count() > 1);
+                if stereo.iter().any(|x| mate(x.0)) || !bstereo.is_empty() || !imine_bonds.is_empty() || atoms_in.iter().any(|x| (x.el_number == 7 && x.charge == 1 && x.valence >= 4) || (matches!(x.el_number, 15 | 33 | 16 | 34) && x.valence >= 3)) {
+                    undef_uncertain = true;
+                }
+            } else if cage_unc {
+                undef_uncertain = true;
             }
             if either_seen && !bstereo.is_empty() {
                 { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO either+bond {}", line!()); } return Err(Unsupported::Stereo) };
