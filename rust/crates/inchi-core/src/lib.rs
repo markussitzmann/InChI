@@ -127,6 +127,15 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 azide[i] = true;
                 azide[r] = true;
             }
+            if at_.el_number == 7 && at_.charge == -1 && at_.valence == 1 && at_.num_h == 0 && at_.radical == 0
+                && ar.el_number == 6 && ar.charge == 0 && ar.radical == 0 && (0..ar.valence as usize).all(|q| ar.neighbor[q] as usize == i || ar.bond_type[q] == 1)
+            {
+                nitro[i] = true; // diazo C=N+=N-: charges cancel
+                nitro[t] = true;
+                azide[i] = true;
+                azide[t] = true;
+                azide[r] = true;
+            }
         }
     }
     // proton-transfer normalisation of simple charges: anions (O-, S-, N-, halide-) take an H,
