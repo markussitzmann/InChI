@@ -849,7 +849,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                                     }
                                 }
                             }
-                            seen[w] && nbl.iter().all(|&o| o == u || o == w || !seen[o]) && (0..m).all(|x| !seen[x] || x == li || cadj[x].len() <= 2)
+                            seen[w] && nbl.iter().all(|&o| o == u || o == w || !seen[o]) && (0..m).all(|x| !seen[x] || x == li || cadj[x].len() <= 2 || ({ let q = &atoms_in[idx[members[x]]]; q.el_number != 6 && q.el_number != 14 || (0..q.valence as usize).any(|k| q.bond_type[k] >= 2) }))
                         })) {
                             // spiro: not stereogenic, no `?`
                         } else if (polycyclic_at(&cadj, li) && !eq_nonring && {
