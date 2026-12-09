@@ -1344,7 +1344,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                             }
                         }
                         // rigid polycycles can make the symmetric branches diastereotopic (C then keeps the bond)
-                        if polycyclic_at(&cadj, li) || polycyclic_at(&cadj, lj) {
+                        if (!distinct(&sa) && polycyclic_at(&cadj, li)) || (!distinct(&sb) && polycyclic_at(&cadj, lj)) {
                             { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO polycyc {}", line!()); } return Err(Unsupported::Stereo) };
                         }
                         continue;
