@@ -152,7 +152,15 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     {
         let charged: Vec<usize> = (0..atoms_in.len()).filter(|&i| atoms_in[i].charge != 0 && !nitro[i] && !(atoms_in[i].valence == 0 && matches!(atoms_in[i].el_number, 3 | 11 | 19 | 37 | 55))).collect();
         // O-NH3+ (alkoxyammonium) keeps its charge in C (`/q+1`) when nothing else is charged: no proton is removed
-        let charged: Vec<usize> = if charged.iter().all(|&i| hydroxylammonium(atoms_in, i)) { Vec::new() } else { charged };
+        let is_hal = |a: &InpAtom| a.valence == 0 && a.charge == -1 && matches!(a.el_number, 9 | 17 | 35 | 53) && a.num_h == 0;
+        let charged: Vec<usize> = if charged.iter().all(|&i| hydroxylammonium(atoms_in, i) || is_hal(&atoms_in[i])) && charged.iter().any(|&i| hydroxylammonium(atoms_in, i)) {
+            for &h in charged.iter().filter(|&&i| is_hal(&atoms_in[i])) {
+                owned[h].num_h = 1;
+                owned[h].charge = 0;
+                p_total -= 1;
+            }
+            Vec::new()
+        } else { charged };
         let is_onium = |a: &InpAtom| a.charge == 1 && ((matches!(a.el_number, 7 | 15) && a.chem_bonds_valence == 4) || (a.el_number == 16 && a.chem_bonds_valence == 3)) && a.num_h == 0 && !(0..a.valence as usize).any(|k| atoms_in[a.neighbor[k] as usize].el_number == 1);
         let near_opposite = |i: usize| {
             let a = &atoms_in[i];
