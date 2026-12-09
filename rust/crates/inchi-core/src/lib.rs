@@ -1566,6 +1566,14 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 bstereo.sort_unstable();
                 either_seen = false;
             }
+            if cage_locals.len() == 1 && !stereo.is_empty() {
+                // the unsubstituted bridgehead carbon of a 1-substituted [2.2.2]-type cage is not seen as a centre but C lists it `?`
+                let l0 = cage_locals[0].1;
+                let others: Vec<usize> = (0..m).filter(|&x| x != l0 && atoms_in[idx[members[x]]].el_number == 6 && ring_component(&cadj, x) == ring_component(&cadj, l0) && cadj[x].len() == 3 && bridged_at(&cadj, x) && !cage_locals.iter().any(|y| y.1 == x)).collect();
+                if others.len() == 1 && ring_pair_ranks.is_empty() && !(0..m).any(|x| ring_component(&cadj, x) == ring_component(&cadj, l0) && atoms_in[idx[members[x]]].el_number != 6 && cadj[x].len() >= 3) {
+                    cage_locals.push((c.canon_rank[others[0]], others[0]));
+                }
+            }
             if (cage_locals.len() == 4 || (cage_locals.len() >= 2 && (0..m).all(|x| ring_component(&cadj, x) != ring_component(&cadj, cage_locals[0].1) || (0..atoms_in[idx[members[x]]].valence as usize).all(|k| atoms_in[idx[members[x]]].bond_type[k] == 1 || (atoms_in[idx[members[x]]].bond_type[k] == 2 && {
                     // isolated ring C=C (not conjugated with another sp2 ring atom)
                     let xa = &atoms_in[idx[members[x]]];
