@@ -745,6 +745,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         let mut stereo: Vec<(u16, i8)> = Vec::new();
         let mut orbit_par: Vec<(usize, i8)> = Vec::new();
         let mut borb: Vec<((u16, u16), i8)> = Vec::new();
+        let mut borb_mixed = false;
         let mut p_pseudo: Vec<(u16, Vec<u16>)> = Vec::new();
         let mut undefined_centre = false;
         let mut undef_ranks: Vec<u16> = Vec::new();
@@ -1395,13 +1396,42 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     let par = if (sa_ > 0.0) == (sb_ > 0.0) { 1 } else { 2 };
                     let key = (st_symm[li].max(st_symm[lj]), st_symm[li].min(st_symm[lj]));
                     if borb.iter().any(|&(k, p)| k == key && p != par) {
-                        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO equiv-bonds {}", line!()); } return Err(Unsupported::Stereo) };
+                        if stereo.is_empty() {
+                            borb_mixed = true;
+                        } else {
+                            { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO equiv-bonds {}", line!()); } return Err(Unsupported::Stereo) };
+                        }
                     }
                     borb.push((key, par));
                     bstereo.push((r1.max(r2), r1.min(r2), par));
                 }
             }
             bstereo.sort_unstable();
+            if borb_mixed && st_symm.len() == m {
+                // constitutionally equivalent double bonds with different drawn parities: C numbers the orbit so that the lowest ranks take
+                // the smallest parity values (`/b19-9-,20-10+`)
+                let cls = |r: u16| (0..m).find(|&l| c.canon_rank[l] == r).map(|l| st_symm[l]);
+                let keyf = |e: &(u16, u16, i8)| { let (x, y) = (cls(e.0), cls(e.1)); if x >= y { (x, y) } else { (y, x) } };
+                let mut keys: Vec<_> = bstereo.iter().map(|e| keyf(e)).collect();
+                keys.sort();
+                keys.dedup();
+                for k in keys {
+                    let idxs: Vec<usize> = (0..bstereo.len()).filter(|&i| keyf(&bstereo[i]) == k).collect();
+                    {
+                        // bonds of one ring system: the orientation C picks depends on more than the rank order (inchi.sdf #1324)
+                        let loc = |r: u16| (0..m).find(|&l| c.canon_rank[l] == r).unwrap();
+                        let comps: Vec<[usize; 2]> = idxs.iter().map(|&i| [ring_component(&cadj, loc(bstereo[i].0)), ring_component(&cadj, loc(bstereo[i].1))]).collect();
+                        if (0..comps.len()).any(|x| comps.iter().skip(x + 1).any(|y| y.iter().any(|&q| comps[x].contains(&q)))) {
+                            { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO equiv-bonds-ring {}", line!()); } return Err(Unsupported::Stereo) };
+                        }
+                    }
+                    let mut ps: Vec<i8> = idxs.iter().map(|&i| bstereo[i].2).collect();
+                    ps.sort_unstable();
+                    for (&i, &p) in idxs.iter().zip(ps.iter()) {
+                        bstereo[i].2 = p;
+                    }
+                }
+            }
             // symmetric mobile-H endpoints and two (or more) bond-stereo entries: C's numbering tie-break is not reproduced (mcule #19178)
             let sym_conflict = st_symm.len() != m || {
                 // equal bond classes with different parities: which half gets which number depends on C's tie-break
