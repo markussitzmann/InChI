@@ -151,6 +151,8 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     let mut dead_h = vec![false; atoms_in.len()];
     {
         let charged: Vec<usize> = (0..atoms_in.len()).filter(|&i| atoms_in[i].charge != 0 && !nitro[i] && !(atoms_in[i].valence == 0 && matches!(atoms_in[i].el_number, 3 | 11 | 19 | 37 | 55))).collect();
+        // O-NH3+ (alkoxyammonium) keeps its charge in C (`/q+1`) when nothing else is charged: no proton is removed
+        let charged: Vec<usize> = if charged.iter().all(|&i| hydroxylammonium(atoms_in, i)) { Vec::new() } else { charged };
         let is_onium = |a: &InpAtom| a.charge == 1 && ((matches!(a.el_number, 7 | 15) && a.chem_bonds_valence == 4) || (a.el_number == 16 && a.chem_bonds_valence == 3)) && a.num_h == 0 && !(0..a.valence as usize).any(|k| atoms_in[a.neighbor[k] as usize].el_number == 1);
         let near_opposite = |i: usize| {
             let a = &atoms_in[i];
@@ -491,7 +493,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         // charges need the normalization stage (neutralisation, /q /p layers)
         // only a saturated onium centre without any negative charge around keeps its charge
         // unchanged (`/q` layer); everything else is neutralised/moved by normalization
-        if a.charge != 0 && !nitro[ai] && !(a.valence == 0 && matches!(a.el_number, 3 | 11 | 19 | 37 | 55)) {
+        if a.charge != 0 && !nitro[ai] && !(a.valence == 0 && matches!(a.el_number, 3 | 11 | 19 | 37 | 55)) && !(hydroxylammonium(atoms_in, ai)) {
             let lone_cation = ((a.charge == 1 && matches!(a.el_number, 6 | 8 | 16)) || (a.charge == -1 && matches!(a.el_number, 5 | 6))) && (a.num_h == 0 || a.el_number == 5 || (a.el_number == 6 && a.charge == -1)) && a.radical == 0 && atoms_in.iter().filter(|x| x.charge != 0 && !(x.valence == 0 && matches!(x.el_number, 3 | 11 | 19 | 37 | 55))).count() == 1;
             let lone_cation = lone_cation || (a.charge == -1 && a.el_number == 7 && a.num_h == 0 && a.radical == 0);
             let lone_cation = lone_cation || (a.charge == -1 && a.el_number == 8 && a.valence == 1 && a.num_h == 0 && a.radical == 0 && a.bond_type[0] == 1 && atoms_in.iter().filter(|x| x.charge != 0 && !(x.valence == 0 && matches!(x.el_number, 3 | 11 | 19 | 37 | 55))).count() == 1 && {
@@ -2030,6 +2032,14 @@ fn bridged_at(adj: &[Vec<usize>], v: usize) -> bool {
         }
     }
     false
+}
+
+/// Primary ammonium on an oxygen (R-O-NH3+): C does not remove its proton.
+fn hydroxylammonium(at: &[InpAtom], i: usize) -> bool {
+    let a = &at[i];
+    let hs = a.num_h as usize + (0..a.valence as usize).filter(|&k| at[a.neighbor[k] as usize].el_number == 1).count();
+    let heavy: Vec<usize> = (0..a.valence as usize).filter(|&k| at[a.neighbor[k] as usize].el_number != 1).collect();
+    a.charge == 1 && a.el_number == 7 && hs == 3 && heavy.len() == 1 && a.bond_type[heavy[0]] == 1 && at[a.neighbor[heavy[0]] as usize].el_number == 8
 }
 
 fn polycyclic_at(adj: &[Vec<usize>], v: usize) -> bool {
