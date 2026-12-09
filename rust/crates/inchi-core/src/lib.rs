@@ -1169,6 +1169,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                                 !chain(a, ib) && !chain(b, ia)
                             }
                             (6, 7) => { let ce = if a.el_number == 6 { a } else { b }; doubles(ce) > 1 && doubles(if a.el_number == 6 { b } else { a }) == 1 }
+                            (6, 16) | (8, 16) => doubles(if a.el_number == 16 { a } else { b }) > 1, // sulfine / thioketene S / sulfur diimide C=S=N
                             (7, 16) => no_donor || ({
                                 let sa = if a.el_number == 16 { a } else { b };
                                 !(0..sa.valence as usize).any(|q| {
