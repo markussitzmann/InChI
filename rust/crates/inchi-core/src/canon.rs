@@ -612,6 +612,12 @@ pub fn canonicalize_taut(
     };
     s.run(rank, order2, Vec::new())?;
     let b = s.best.ok_or(TooComplex)?;
+    // atoms equivalent in the bare skeleton but with different fixed H: C orders them by NumH before the t-group part,
+    // the group-refined search here orders them by the group connections (not ported): refuse
+    let refuse = { let mut pos: Vec<usize> = (0..n).collect(); pos.sort_by_key(|&u| b.rank[u]); pos.iter().find(|&&u| (0..n).any(|v| c0.symm[v] == c0.symm[u] && numh[v] != numh[u]) || (0..n).any(|v| c0.symm[v] == c0.symm[u] && numh[v] < numh[u])).map_or(false, |&u| (0..n).any(|v| c0.symm[v] == c0.symm[u] && numh[v] < numh[u])) };
+    if refuse {
+        return Err(TooComplex);
+    }
     let gord: Vec<usize> = b.order[n..].iter().map(|&v| v - n).collect();
     Ok((Canon { canon_rank: b.rank, order: b.order, ct: b.ct, symm: Vec::new(), bare_symm: c0.symm.clone() }, gord))
 }
