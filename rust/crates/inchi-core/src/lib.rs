@@ -429,7 +429,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     // acid-type anions only: O-/S- on an atom that also carries =O/=S; halides
                     (matches!(a.el_number, 8 | 16) && a.valence == 1 && {
                         let c = &atoms_in[a.neighbor[0] as usize];
-                        (0..c.valence as usize).any(|k| c.bond_type[k] == 2 && matches!(atoms_in[c.neighbor[k] as usize].el_number, 8 | 16))
+                        (0..c.valence as usize).any(|k| c.bond_type[k] == 2 && matches!(atoms_in[c.neighbor[k] as usize].el_number, 7 | 8 | 16))
                     }) || (matches!(a.el_number, 9 | 17 | 35 | 53) && a.valence == 0)
                       || (a.el_number == 16 && a.valence == 1 && a.bond_type[0] == 1 && atoms_in[a.neighbor[0] as usize].el_number == 6)
                       || (a.el_number == 8 && a.valence == 1 && a.bond_type[0] == 1 && {
