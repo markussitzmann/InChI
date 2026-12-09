@@ -1566,7 +1566,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 bstereo.sort_unstable();
                 either_seen = false;
             }
-            if cage_locals.len() == 4 && !stereo.is_empty() && st_symm.len() == m && cage_locals.iter().all(|&(_, l)| ring_component(&cadj, l) == ring_component(&cadj, cage_locals[0].1)) && cage_locals.iter().all(|&(_, l)| st_symm[l] == st_symm[cage_locals[0].1] || true) {
+            if (cage_locals.len() == 4 || (cage_locals.len() >= 2 && (0..m).all(|x| ring_component(&cadj, x) != ring_component(&cadj, cage_locals[0].1) || (0..atoms_in[idx[members[x]]].valence as usize).all(|k| atoms_in[idx[members[x]]].bond_type[k] == 1)))) && !stereo.is_empty() && st_symm.len() == m && cage_locals.iter().all(|&(_, l)| ring_component(&cadj, l) == ring_component(&cadj, cage_locals[0].1)) && cage_locals.iter().all(|&(_, l)| st_symm[l] == st_symm[cage_locals[0].1] || true) {
                 // adamantane-type cage (four bridgeheads) next to a defined centre: all bridgeheads are `?`
                 undef_uncertain = false;
                 undefined_centre = true;
