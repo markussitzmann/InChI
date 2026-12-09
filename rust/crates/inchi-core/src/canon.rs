@@ -119,6 +119,7 @@ enum Pass {
 struct Search<'a> {
     adj: &'a [Vec<usize>],
     numh: &'a [u16],
+    numi: &'a [u16],
     pass: Pass,
     target: Option<(Vec<u16>, Vec<usize>)>, // CT and atom start offsets of the pass-1 result
     best: Option<Best>,
@@ -196,7 +197,10 @@ impl Search<'_> {
             }
         }
         if p == n {
-            let hs: Vec<u16> = order.iter().map(|&a| self.numh[a]).collect();
+            let mut hs: Vec<u16> = order.iter().map(|&a| self.numh[a]).collect();
+            if !self.numi.is_empty() {
+                hs.extend(order.iter().map(|&a| self.numi[a]));
+            }
             // automorphisms from leaves equal to the first or to the best leaf
             let same = |c: &[u16], h: &[u16], pass: Pass, ct: &[u16], hs: &[u16]| c == ct && (pass == Pass::Ct || h == hs);
             let tstart = self.target.as_ref().map_or(0, |t| t.1[self.natoms]);
@@ -457,8 +461,17 @@ pub fn canonicalize(adj: &[Vec<usize>], inv: &[Vec<u32>], numh: &[u16]) -> Resul
     canonicalize_ex(adj, inv, numh).map(|x| x.0)
 }
 
+pub fn canonicalize_iso(adj: &[Vec<usize>], inv: &[Vec<u32>], numh: &[u16], numi: &[u16]) -> Result<Canon, TooComplex> {
+    canonicalize_exi(adj, inv, numh, numi).map(|x| x.0)
+}
+
 /// Like [`canonicalize`], also returning the partition (rank, order) the final search started from.
 pub fn canonicalize_ex(adj: &[Vec<usize>], inv: &[Vec<u32>], numh: &[u16]) -> Result<(Canon, Vec<u16>, Vec<usize>), TooComplex> {
+    canonicalize_exi(adj, inv, numh, &[])
+}
+
+/// With an isotopic-shift vector `numi` (compared after the H layer; empty = none).
+pub fn canonicalize_exi(adj: &[Vec<usize>], inv: &[Vec<u32>], numh: &[u16], numi: &[u16]) -> Result<(Canon, Vec<u16>, Vec<usize>), TooComplex> {
     let n = adj.len();
     let mut order: Vec<usize> = (0..n).collect();
     order.sort_by(|&a, &b| inv[a].cmp(&inv[b]).then(a.cmp(&b)));
@@ -475,7 +488,7 @@ pub fn canonicalize_ex(adj: &[Vec<usize>], inv: &[Vec<u32>], numh: &[u16]) -> Re
         i = s;
     }
     refine(adj, &mut rank, &mut order);
-    let new = |pass, target| Search { adj, numh, pass, target, best: None, first: None, gens: Vec::new(), path: Vec::new(), nodes: 0, limit: 400_000, natoms: n };
+    let new = |pass, target| Search { adj, numh, numi, pass, target, best: None, first: None, gens: Vec::new(), path: Vec::new(), nodes: 0, limit: 400_000, natoms: n };
 
     let mut s1 = new(Pass::Ct, None);
     s1.run(rank.clone(), order.clone(), Vec::new())?;
@@ -521,7 +534,7 @@ pub fn canonicalize_ex(adj: &[Vec<usize>], inv: &[Vec<u32>], numh: &[u16]) -> Re
     let mut need_h = false;
     for a in 0..n {
         let r = uf_find(&mut uf, a);
-        if numh[a] != numh[r] {
+        if numh[a] != numh[r] || (!numi.is_empty() && numi[a] != numi[r]) {
             need_h = true;
             break;
         }
@@ -600,6 +613,7 @@ pub fn canonicalize_taut(
     let mut s = Search {
         adj: &adj2,
         numh: &numh2,
+        numi: &[],
         pass: Pass::T,
         target: Some((c0.ct.clone(), starts)),
         best: None,
