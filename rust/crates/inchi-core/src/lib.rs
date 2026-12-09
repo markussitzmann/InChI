@@ -1619,7 +1619,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 }
             }
             // undefined =NH imine bonds are listed with `?` only when other stereo exists
-            if !imine_bonds.is_empty() && !(stereo.is_empty() && bstereo.is_empty()) {
+            if !imine_bonds.is_empty() && !(stereo.is_empty() && bstereo.is_empty()) && !bstereo.is_empty() {
                 if stereo.iter().any(|x| x.1 == 3) || undefined_centre || undef_uncertain {
                     { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                 }
