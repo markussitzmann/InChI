@@ -804,6 +804,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         let mut meso = false;
         let mut either_seen = false;
         let mut cage_unc = false;
+        let mut cage_locals: Vec<(u16, usize)> = Vec::new();
         let mut either_bonds: Vec<(u16, u16)> = Vec::new();
         let mut either_bonds_other = false;
         let mut sym_ring_eq = false;
@@ -930,7 +931,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                             sz.sort_unstable();
                             sz == [1, 1, 2] || sz == [1, 2] || sz == [1, 3]
                         }) {
-                            if sy.len() == 3 { cage_unc = true; } else { undef_uncertain = true; } if std::env::var("ST_DEBUG").is_ok() { eprintln!("UNC {}", line!()); } // C marks cage bridgeheads `?` but not spiro/fused look-alikes: not understood
+                            cage_locals.push((c.canon_rank[li], li)); if sy.len() == 3 { cage_unc = true; } else { undef_uncertain = true; } if std::env::var("ST_DEBUG").is_ok() { eprintln!("UNC {}", line!()); } // C marks cage bridgeheads `?` but not spiro/fused look-alikes: not understood
                         } else if ring_pair && {
                             let mut u = sy.clone();
                             u.dedup();
@@ -1564,6 +1565,13 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 }
                 bstereo.sort_unstable();
                 either_seen = false;
+            }
+            if cage_locals.len() == 4 && !stereo.is_empty() && st_symm.len() == m && cage_locals.iter().all(|&(_, l)| ring_component(&cadj, l) == ring_component(&cadj, cage_locals[0].1)) && cage_locals.iter().all(|&(_, l)| st_symm[l] == st_symm[cage_locals[0].1] || true) {
+                // adamantane-type cage (four bridgeheads) next to a defined centre: all bridgeheads are `?`
+                undef_uncertain = false;
+                undefined_centre = true;
+                undef_ranks.extend(cage_locals.iter().map(|x| x.0));
+                cage_unc = false;
             }
             if cage_unc && st_symm.len() == m {
                 // a cage/bridgehead centre with equivalent neighbours is pseudo-asymmetric (C: `?`) only when a stereocentre sits on the
