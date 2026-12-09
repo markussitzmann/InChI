@@ -151,7 +151,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     let mut dead_h = vec![false; atoms_in.len()];
     {
         let charged: Vec<usize> = (0..atoms_in.len()).filter(|&i| atoms_in[i].charge != 0 && !nitro[i] && !(atoms_in[i].valence == 0 && matches!(atoms_in[i].el_number, 3 | 11 | 19 | 37 | 55))).collect();
-        let is_onium = |a: &InpAtom| a.charge == 1 && matches!(a.el_number, 7 | 15) && a.num_h == 0 && a.chem_bonds_valence == 4 && !(0..a.valence as usize).any(|k| atoms_in[a.neighbor[k] as usize].el_number == 1);
+        let is_onium = |a: &InpAtom| a.charge == 1 && ((matches!(a.el_number, 7 | 15) && a.chem_bonds_valence == 4) || (a.el_number == 16 && a.chem_bonds_valence == 3)) && a.num_h == 0 && !(0..a.valence as usize).any(|k| atoms_in[a.neighbor[k] as usize].el_number == 1);
         let near_opposite = |i: usize| {
             let a = &atoms_in[i];
             (0..a.valence as usize).any(|k| {
@@ -485,7 +485,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 let c = &atoms_in[a.neighbor[0] as usize];
                 c.el_number == 6 && (0..c.valence as usize).all(|k| c.bond_type[k] == 1 && (c.neighbor[k] as usize == ai || matches!(atoms_in[c.neighbor[k] as usize].el_number, 6 | 9 | 1)))
             });
-            let onium = lone_cation || (a.charge == 1 && matches!(a.el_number, 7 | 15) && a.num_h == 0 && a.chem_bonds_valence == 4);
+            let onium = lone_cation || (a.charge == 1 && ((matches!(a.el_number, 7 | 15) && a.chem_bonds_valence == 4) || (a.el_number == 16 && a.chem_bonds_valence == 3)) && a.num_h == 0);
             if (!onium && !(betaine && a.charge == -1)) || ncharge_neg {
                 return Err(Unsupported::Charge);
             }
