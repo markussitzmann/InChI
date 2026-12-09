@@ -1184,7 +1184,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         if ring + 1 < 8 {
                             continue;
                         }
-                        let bigr_ok = tgroups.is_empty() && !atoms_in.iter().any(|x| matches!(x.el_number, 15 | 16) && x.valence >= 3) && !polycyclic_at(&cadj, li) && !polycyclic_at(&cadj, lj);
+                        let bigr_ok = (tgroups.is_empty() || ring + 1 >= 11) && !atoms_in.iter().any(|x| matches!(x.el_number, 15 | 16) && x.valence >= 3) && !polycyclic_at(&cadj, li) && !polycyclic_at(&cadj, lj);
                         if !bigr_ok {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                         }
