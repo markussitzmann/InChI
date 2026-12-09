@@ -807,6 +807,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         let mut either_bonds_other = false;
         let mut sym_ring_eq = false;
         let mut sym_ring_subst = false;
+        let mut sym_ring_pseudo = false;
         let mut sym_end_atoms: Vec<(usize, usize)> = Vec::new();
         let mut sym_ring_eq_rp = false;
         let mut ring_pend: Vec<(usize, u16, u16)> = Vec::new();
@@ -1336,6 +1337,21 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                             let (d1, d2) = (dist_from(lc(sv[0]), l), dist_from(lc(sv[1]), l));
                             (0..m).any(|x| x != l && d1[x] == d2[x] && d1[x] != usize::MAX && d1[x] <= 4 && atoms_in[idx[members[x]]].el_number == 6 && cadj[x].len() >= 3)
                         };
+                        // a saturated carbon opposite the symmetric end with two different non-ring substituents (4-methylcyclohexylidene): pseudo-asymmetric, C keeps the bond
+                        let pseudo_ring = |sv: &Vec<usize>, l: usize| -> bool {
+                            if !(sv.len() == 2 && st_symm[lc(sv[0])] == st_symm[lc(sv[1])] && ring_through(&cadj, l, lc(sv[0]), lc(sv[1]))) {
+                                return false;
+                            }
+                            let (d1, d2) = (dist_from(lc(sv[0]), l), dist_from(lc(sv[1]), l));
+                            (0..m).any(|x| x != l && d1[x] == d2[x] && d1[x] != usize::MAX && d1[x] <= 4 && atoms_in[idx[members[x]]].el_number == 6 && (3..=4).contains(&cadj[x].len()) && {
+                                let ax = &atoms_in[idx[members[x]]];
+                                (0..ax.valence as usize).all(|k| ax.bond_type[k] == 1) && {
+                                    let ext: Vec<usize> = cadj[x].iter().cloned().filter(|&w| !(d1[w] != usize::MAX && d1[w] + 1 == d1[x]) && !(d2[w] != usize::MAX && d2[w] + 1 == d2[x])).collect();
+                                    ext.len() == 1 || (ext.len() == 2 && st_symm[ext[0]] != st_symm[ext[1]])
+                                }
+                            })
+                        };
+                        if pseudo_ring(&sa, li) || pseudo_ring(&sb, lj) { sym_ring_pseudo = true; }
                         if !tgroups.is_empty() && (subst_ring(&sa, li) || subst_ring(&sb, lj)) {
                             if tgroups.iter().any(|t| t.endpoints.contains(&li) || t.endpoints.contains(&lj)) {
                                 continue; // the double bond of a mobile-H endpoint is no stereo bond in C
@@ -1548,7 +1564,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             if either_seen && !bstereo.is_empty() {
                 { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO either+bond {}", line!()); } return Err(Unsupported::Stereo) };
             }
-            if sym_ends > 0 && ((sym_ends > 1 && sym_ring_eq && (sym_ends > 2 || sym_ring_subst || !stereo.is_empty() || !bstereo.is_empty() || (0..sym_end_atoms.len()).any(|x| (x + 1..sym_end_atoms.len()).any(|y| { let (p, q) = (sym_end_atoms[x], sym_end_atoms[y]); [p.0, p.1].iter().any(|&u| [q.0, q.1].iter().any(|&w| ring_component(&cadj, u) == ring_component(&cadj, w) && ring_component(&cadj, u) != usize::MAX && cadj[u].len() > 1)) })))) || !stereo.is_empty() || (!bstereo.is_empty() && (bstereo.len() == 1 && bstereo.iter().any(|&(a1, b1, _)| [a1, b1].iter().any(|&r| (0..m).find(|&l| c.canon_rank[l] == r).map_or(true, |l| c.symm.len() != m || (0..m).filter(|&x| c.symm[x] == c.symm[l]).count() > 1)))) && tgroups.iter().any(|t| t.endpoints.iter().any(|&e| st_symm.len() == m && (0..m).filter(|&x| st_symm[x] == st_symm[e]).count() > 1))) || members.iter().any(|&g| { let x = &atoms_in[idx[g]]; (0..x.valence as usize).any(|k| x.bond_stereo[k] != 0) })) {
+            if sym_ends > 0 && ((sym_ends == 1 && (sym_ring_eq || sym_ring_eq_rp) && sym_ring_pseudo) || (sym_ends > 1 && sym_ring_eq && (sym_ends > 2 || sym_ring_subst || !stereo.is_empty() || !bstereo.is_empty() || (0..sym_end_atoms.len()).any(|x| (x + 1..sym_end_atoms.len()).any(|y| { let (p, q) = (sym_end_atoms[x], sym_end_atoms[y]); [p.0, p.1].iter().any(|&u| [q.0, q.1].iter().any(|&w| ring_component(&cadj, u) == ring_component(&cadj, w) && ring_component(&cadj, u) != usize::MAX && cadj[u].len() > 1)) })))) || !stereo.is_empty() || (!bstereo.is_empty() && (bstereo.len() == 1 && bstereo.iter().any(|&(a1, b1, _)| [a1, b1].iter().any(|&r| (0..m).find(|&l| c.canon_rank[l] == r).map_or(true, |l| c.symm.len() != m || (0..m).filter(|&x| c.symm[x] == c.symm[l]).count() > 1)))) && tgroups.iter().any(|t| t.endpoints.iter().any(|&e| st_symm.len() == m && (0..m).filter(|&x| st_symm[x] == st_symm[e]).count() > 1))) || members.iter().any(|&g| { let x = &atoms_in[idx[g]]; (0..x.valence as usize).any(|k| x.bond_stereo[k] != 0) })) {
                 { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
             }
             if ring_pair_ranks.len() >= 2 {
