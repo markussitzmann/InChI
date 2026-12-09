@@ -1194,6 +1194,9 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         if p_total == 0 && !betaine && !atoms_in.iter().any(|x| x.charge != 0) && tgroups.iter().any(|t| t.endpoints.contains(&local[&newidx[nn_i]])) {
                             continue; // the imine N is a mobile-H endpoint: C reports no stereo for this bond
                         }
+                        if nn.num_h as usize + (0..nn.valence as usize).filter(|&q| atoms_in[nn.neighbor[q] as usize].el_number == 1).count() >= 2 {
+                            continue; // =NH2+ (two equal H): no stereo bond
+                        }
                         if (0..nn.valence as usize).any(|q| atoms_in[nn.neighbor[q] as usize].el_number == 1) || p_total != 0 || betaine || atoms_in.iter().enumerate().any(|(xi, x)| x.charge != 0 && !nitro[xi]) {
                             { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                         }
