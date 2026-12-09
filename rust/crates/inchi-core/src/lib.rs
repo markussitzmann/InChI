@@ -1356,7 +1356,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     // primary amines on the sp2 carbon refuse next to tetrahedral stereo (inchi.sdf #1666); a mobile-H endpoint refuses only if it has symmetry mates (C's tie-break between equivalent numberings is not reproduced)
                     let azo_present = (0..atoms_in.len()).any(|x| atoms_in[x].el_number == 7 && (0..atoms_in[x].valence as usize).any(|k| atoms_in[x].bond_type[k] == 2 && atoms_in[atoms_in[x].neighbor[k] as usize].el_number == 7));
                     let ep_has_mates = tgroups.iter().any(|t| t.endpoints.iter().any(|&e| (0..m).filter(|&x| st_symm[x] == st_symm[e]).count() > 1));
-                    if sa.iter().chain(sb.iter()).any(|&o| atoms_in[o].el_number == 7 && num_h[o] > 0 && ((num_h[o] > 1 && !stereo.is_empty()) || (azo_present && ep_has_mates && tgroups.iter().any(|t| t.endpoints.contains(&local[&newidx[o]]))))) {
+                    if !(a.el_number == 7 && b.el_number == 7 && tgroups.iter().any(|t| t.endpoints.contains(&li) || t.endpoints.contains(&lj))) && sa.iter().chain(sb.iter()).any(|&o| atoms_in[o].el_number == 7 && num_h[o] > 0 && ((num_h[o] > 1 && !stereo.is_empty()) || (azo_present && ep_has_mates && tgroups.iter().any(|t| t.endpoints.contains(&local[&newidx[o]]))))) {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
                     if a.bond_stereo[k] == 3 && a.bond_type[k] == 2 {
