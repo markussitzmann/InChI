@@ -148,6 +148,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     let mut betaine = false;
     let mut prim_pair: Option<(usize, usize)> = None;
     let mut oxq_n: Option<usize> = None;
+    let mut neg_origin = vec![false; atoms_in.len()];
     let mut dead_h = vec![false; atoms_in.len()];
     {
         let charged: Vec<usize> = (0..atoms_in.len()).filter(|&i| atoms_in[i].charge != 0 && !nitro[i] && !(atoms_in[i].valence == 0 && matches!(atoms_in[i].el_number, 3 | 11 | 19 | 37 | 55))).collect();
@@ -448,10 +449,11 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             for &i in &charged {
                 let a = &atoms_in[i];
                 let explicit_h = (0..a.valence as usize).any(|k| atoms_in[a.neighbor[k] as usize].el_number == 1);
-                let amidate = a.charge == -1 && a.el_number == 7 && a.valence == 1 && a.num_h >= 1 && a.bond_type[0] == 1 && {
-                    let c = &atoms_in[a.neighbor[0] as usize];
-                    c.el_number == 6 && (0..c.valence as usize).any(|k| c.bond_type[k] == 2 && matches!(atoms_in[c.neighbor[k] as usize].el_number, 8 | 16))
-                };
+                let amidate = a.charge == -1 && a.el_number == 7 && a.valence >= 1 && a.radical == 0 && (0..a.valence as usize).all(|k| a.bond_type[k] == 1 && atoms_in[a.neighbor[k] as usize].el_number != 1) && (0..a.valence as usize).any(|k| {
+                    let c = &atoms_in[a.neighbor[k] as usize];
+                    c.el_number == 6 && (0..c.valence as usize).any(|q| c.bond_type[q] == 2 && matches!(atoms_in[c.neighbor[q] as usize].el_number, 8 | 16))
+                });
+                if amidate { neg_origin[i] = true; }
                 let ok = if amidate { true } else if a.charge == -1 {
                     // acid-type anions only: O-/S- on an atom that also carries =O/=S; halides
                     (matches!(a.el_number, 8 | 16) && a.valence == 1 && {
@@ -648,6 +650,10 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 }
             })
             .collect();
+        if members.iter().filter(|&&g| neg_origin[idx[g]]).count() > 0 && (neg_origin.iter().filter(|&&x| x).count() > 1 || p_total != -1) {
+            return Err(Unsupported::Charge);
+        }
+        taut::NEG_ORIGIN.with(|v| *v.borrow_mut() = members.iter().enumerate().filter(|&(_, &g)| neg_origin[idx[g]]).map(|(l, _)| l).collect());
         let mut tgroups = taut::find_groups(&tat).map_err(|e| { if std::env::var_os("TAUT_DEBUG").is_some() { eprintln!("NEEDSBNS {}", e.0); } Unsupported::Tautomer })?;
         let mut deprot = false;
         if !betaine && p_total == 0 && tgroups.len() == 1 && tgroups[0].num_h == 1 && tgroups[0].endpoints.iter().any(|&e| matches!(tat[e].z, 8 | 16)) {

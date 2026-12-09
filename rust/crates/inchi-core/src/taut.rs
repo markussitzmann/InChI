@@ -85,6 +85,7 @@ fn endpoint_info(at: &[TAtom], i: usize) -> Option<Eif> {
 
 /// Find the tautomeric groups of one component.
 /// Set by the caller when the molecule has a free halide anion (the cation/proton handling differs then).
+thread_local! { pub static NEG_ORIGIN: std::cell::RefCell<Vec<usize>> = std::cell::RefCell::new(Vec::new()); }
 pub static HAS_HALIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
@@ -636,6 +637,65 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
     let ring_in_group = (0..n).any(|x| group[x] != 0 && at[x].bonds.iter().any(|&(w, _)| is_ring_bond(at, x, w)));
     if !at.iter().any(|a| a.z == 6) && ring_in_group {
         return Err(NeedsBns(9)); // carbon-free ring systems: merging order not understood
+    }
+    // atoms neutralised from an anion: C moves the (-) along alternating paths, so every acceptor endpoint reachable that way joins the group
+    for d in NEG_ORIGIN.with(|v| v.borrow().clone()) {
+        let mut reach: Vec<usize> = vec![d];
+        if at[d].bonds.iter().any(|&(w, _)| matches!(at[w].z, 7 | 8 | 16)) {
+            return Err(NeedsBns(14)); // hydrazide/hydroxamate-type N-: C merges the neighbouring N-H group too (not understood)
+        }
+        // DFS over alternating paths d -s- x1 =d= x2 -s- x3 =d= ...
+        fn walk(at: &[TAtom], u: usize, need: u8, seen: &mut Vec<usize>, out: &mut Vec<usize>) {
+            for &(w, bt) in &at[u].bonds {
+                if bt != need || seen.contains(&w) {
+                    continue;
+                }
+                seen.push(w);
+                if need == 2 && matches!(at[w].z, 7 | 8 | 16) && endpoint_info(at, w).is_some() {
+                    out.push(w);
+                }
+                if at[w].z == 6 {
+                    walk(at, w, 3 - need, seen, out);
+                }
+                seen.pop();
+            }
+        }
+        let mut found = Vec::new();
+        walk(at, d, 1, &mut vec![d], &mut found);
+        reach.extend(found);
+        let mut old: Vec<usize> = reach.iter().map(|&e| group[e]).filter(|&g| g != 0).collect();
+        old.sort_unstable();
+        old.dedup();
+        // ambiguity guard: another endpoint-capable atom in the conjugated component of d that did not end up in its group means C's merging is not understood
+        {
+            let mut comp = vec![false; n];
+            let mut st = vec![d];
+            comp[d] = true;
+            while let Some(u) = st.pop() {
+                for &(w, bt) in &at[u].bonds {
+                    if !comp[w] && (bt >= 2 || at[w].bonds.iter().any(|&(_, k)| k >= 2) || at[u].bonds.iter().any(|&(_, k)| k >= 2)) {
+                        comp[w] = true;
+                        st.push(w);
+                    }
+                }
+            }
+            let gid = reach.iter().map(|&e| group[e]).find(|&g| g != 0);
+            let others = (0..n).any(|x| comp[x] && x != d && !reach.contains(&x) && endpoint_info(at, x).is_some() && (at[x].num_h > 0 || at[x].bonds.iter().any(|&(_, k)| k == 2)) && gid.map_or(true, |g| group[x] != g));
+            if others {
+                return Err(NeedsBns(13));
+            }
+        }
+        if reach.len() > 1 {
+            let id = match old.first() { Some(&g) => g, None => { next_group += 1; next_group } };
+            for g in group.iter_mut() {
+                if old.contains(g) {
+                    *g = id;
+                }
+            }
+            for &e in &reach {
+                group[e] = id;
+            }
+        }
     }
     let mut ids: Vec<usize> = group.iter().copied().filter(|&g| g != 0).collect();
     ids.sort_unstable();
