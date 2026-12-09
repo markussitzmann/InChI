@@ -501,7 +501,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     let atoms_in: &[InpAtom] = &owned;
     let ncharge_neg = false;
     for (ai, a) in atoms_in.iter().enumerate() {
-        if a.num_iso_h.iter().any(|&x| x != 0) || (a.el_number == 1 && a.iso_atw_diff != 0) {
+        if a.num_iso_h.iter().any(|&x| x != 0) || (a.el_number == 1 && !matches!(a.iso_atw_diff, 0 | 2 | 3)) {
             return Err(Unsupported::Isotopes);
         }
         // charges need the normalization stage (neutralisation, /q /p layers)
@@ -557,12 +557,20 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     let is_h = |i: usize| atoms_in[i].el_number == 1;
     let mut keep = vec![true; n0];
     let mut num_h: Vec<i32> = atoms_in.iter().map(|a| a.num_h as i32).collect();
+    let mut iso_h: Vec<(u8, u8)> = vec![(0, 0); n0];
     for i in 0..n0 {
         if is_h(i) {
             if atoms_in[i].valence != 1 || is_h(atoms_in[i].neighbor[0] as usize) {
                 return Err(Unsupported::ExplicitH);
             }
             keep[i] = false;
+            if atoms_in[i].iso_atw_diff != 0 {
+                let nb = atoms_in[i].neighbor[0] as usize;
+                if dead_h[i] || atoms_in[nb].el_number != 6 || atoms_in[i].charge != 0 {
+                    return Err(Unsupported::Isotopes);
+                }
+                if atoms_in[i].iso_atw_diff == 2 { iso_h[nb].1 += 1; } else { iso_h[nb].0 += 1; }
+            }
             if !dead_h[i] {
                 num_h[atoms_in[i].neighbor[0] as usize] += 1;
             }
@@ -710,11 +718,20 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 if h > 0 && !is_ep[i] { canon::BASE_H_NUMBER + h as u16 } else { canon::EMPTY_H_NUMBER }
             })
             .collect();
-        let iso_code = |l: usize| -> u16 {
+        let shift_of = |l: usize| -> Option<i32> {
             let d = atoms_in[idx[members[l]]].iso_atw_diff as i32;
-            if d == 0 { 511 } else { (256 + if d >= 1 { d - 1 } else { d }) as u16 }
+            if d == 0 { None } else { Some(if d >= 1 { d - 1 } else { d }) }
         };
-        let has_iso = (0..m).any(|l| iso_code(l) != 511);
+        let iso_code = |l: usize| -> u16 {
+            // C orders equivalent atoms by (heavy-isotope shift, isotopic H): an atom with D/T but no shift counts as shift 0,
+            // non-isotopic atoms come last; within one shift the atom without isotopic H precedes
+            let (nt, nd) = iso_h[idx[members[l]]];
+            let hc: u16 = if nt + nd == 0 { 0 } else { (nt * 4 + nd) as u16 };
+            let se: u16 = match shift_of(l) { Some(d) => (256 + d) as u16, None => if hc > 0 { 256 } else { 511 } };
+            se * 16 + hc
+        };
+        let none_code: u16 = 511 * 16;
+        let has_iso = (0..m).any(|l| iso_code(l) != none_code);
         if has_iso && (!tgroups.is_empty() || atoms_in.iter().any(|a| a.charge != 0)) {
             return Err(Unsupported::Isotopes);
         }
@@ -796,7 +813,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         if st_symm.len() == m && tgroups.iter().any(|t| t.endpoints.iter().any(|&e| (0..m).any(|x| x != e && st_symm[x] == st_symm[e] && !is_ep[x]))) {
             return Err(Unsupported::Tautomer);
         }
-        let iso_list: Vec<(u16, i32)> = if has_iso {
+        let iso_list: Vec<(u16, Option<i32>, u8, u8)> = if has_iso {
             // isotope-induced stereo (equivalent neighbours of a stereo-capable atom that differ isotopically) is not ported
             let iso_col: Vec<u32> = {
                 let mut col: Vec<u32> = (0..m).map(|l| st_symm[l] as u32 * 1024 + iso_code(l) as u32).collect();
@@ -816,15 +833,32 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 return Err(Unsupported::Isotopes);
             }
             for x in 0..m {
+                // hydrogens of one atom that are all different (H, D, T each at most once) make it a possible stereo element
+                let (nt, nd) = iso_h[idx[members[x]]];
+                let tot = num_h[idx[members[x]]];
+                if (nt > 0 || nd > 0) && cadj[x].len() >= 3 {
+                    return Err(Unsupported::Isotopes); // an isotopic H on a stereo-capable centre takes part in the parity
+                }
+                if tot >= 2 && (nt > 0 || nd > 0) {
+                    let nh = tot - nt as i32 - nd as i32;
+                    if nh <= 1 && nt <= 1 && nd <= 1 && (nh > 0) as i32 + (nt > 0) as i32 + (nd > 0) as i32 >= 2 {
+                        return Err(Unsupported::Isotopes);
+                    }
+                }
+            }
+            for x in 0..m {
                 let a = &atoms_in[idx[members[x]]];
                 let dbl: Vec<usize> = (0..a.valence as usize).filter(|&k| a.bond_type[k] != 1).map(|k| a.neighbor[k] as usize).collect();
                 let others: Vec<usize> = cadj[x].iter().cloned().filter(|&y| !dbl.contains(&idx[members[y]])).collect();
                 let capable = if dbl.is_empty() { cadj[x].len() >= 3 } else { others.len() >= 2 };
-                if capable && others.iter().enumerate().any(|(i, &u)| others.iter().skip(i + 1).any(|&w| st_symm[u] == st_symm[w] && iso_col[u] != iso_col[w])) {
+                let bare_eq = others.iter().enumerate().any(|(i, &u)| others.iter().skip(i + 1).any(|&w| st_symm[u] == st_symm[w]));
+                let all_diff = others.iter().enumerate().all(|(i, &u)| others.iter().skip(i + 1).all(|&w| iso_col[u] != iso_col[w]));
+                let split = if dbl.is_empty() { bare_eq && all_diff } else { others.iter().enumerate().any(|(i, &u)| others.iter().skip(i + 1).any(|&w| st_symm[u] == st_symm[w] && iso_col[u] != iso_col[w])) };
+                if capable && split {
                     return Err(Unsupported::Isotopes);
                 }
             }
-            let mut v: Vec<(u16, i32)> = (0..m).filter(|&l| iso_code(l) != 511).map(|l| (c.canon_rank[l], iso_code(l) as i32 - 256)).collect();
+            let mut v: Vec<(u16, Option<i32>, u8, u8)> = (0..m).filter(|&l| iso_code(l) != none_code).map(|l| { let (nt, nd) = iso_h[idx[members[l]]]; (c.canon_rank[l], shift_of(l), nt, nd) }).collect();
             v.sort_unstable();
             v
         } else {
@@ -1829,7 +1863,13 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         return Err(Unsupported::Isotopes);
     }
     if iso_out {
-        let txt: Vec<String> = built[0].iso.iter().map(|&(n, d)| format!("{n}{}{}", if d < 0 { "-" } else { "+" }, d.abs())).collect();
+        let txt: Vec<String> = built[0].iso.iter().map(|&(n, d, nt, nd)| {
+            let mut e = n.to_string();
+            if let Some(d) = d { e.push(if d < 0 { '-' } else { '+' }); e.push_str(&d.abs().to_string()); }
+            if nt > 0 { e.push('T'); if nt > 1 { e.push_str(&nt.to_string()); } }
+            if nd > 0 { e.push('D'); if nd > 1 { e.push_str(&nd.to_string()); } }
+            e
+        }).collect();
         s.push_str("/i");
         s.push_str(&txt.join(","));
         return Ok(s);
@@ -1946,7 +1986,7 @@ fn taut_string(tv: &[u16]) -> String {
 }
 
 struct Component {
-    iso: Vec<(u16, i32)>,
+    iso: Vec<(u16, Option<i32>, u8, u8)>,
     bstereo: Vec<(u16, u16, i8)>,
     meso: bool,
     pseudo_p: bool,
