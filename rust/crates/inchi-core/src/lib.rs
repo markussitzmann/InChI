@@ -209,6 +209,19 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         } else {
             charged
         };
+        // protonated N (N+-H) next to a non-coordinating anion (BF4-, PF6-): C removes the proton (`/q;-1/p+1`) and keeps the anion's charge
+        let fluoro_anion = |a: &InpAtom| a.charge == -1 && matches!(a.el_number, 5 | 15) && a.valence >= 4 && (0..a.valence as usize).all(|k| atoms_in[a.neighbor[k] as usize].el_number == 9);
+        let nh_cat = |a: &InpAtom| a.charge == 1 && a.el_number == 7 && a.num_h == 1 && !(0..a.valence as usize).any(|k| atoms_in[a.neighbor[k] as usize].el_number == 1);
+        let charged: Vec<usize> = if n_onium == 0 && !betaine && charged.iter().all(|&i| fluoro_anion(&atoms_in[i]) || nh_cat(&atoms_in[i])) && charged.iter().any(|&i| nh_cat(&atoms_in[i])) && charged.iter().any(|&i| fluoro_anion(&atoms_in[i])) {
+            for &i in charged.iter().filter(|&&i| nh_cat(&atoms_in[i])) {
+                owned[i].num_h = 0;
+                owned[i].charge = 0;
+                p_total += 1;
+            }
+            charged.iter().cloned().filter(|&i| fluoro_anion(&atoms_in[i])).collect()
+        } else {
+            charged
+        };
         if n_onium > 0 && n_onium != charged.len() && !betaine && !(charged.len() == 2 && n_onium == 1) {
             return Err(Unsupported::Charge);
         }
