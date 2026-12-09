@@ -673,18 +673,43 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
             comp[d] = true;
             while let Some(u) = st.pop() {
                 for &(w, bt) in &at[u].bonds {
-                    if !comp[w] && (bt >= 2 || at[w].bonds.iter().any(|&(_, k)| k >= 2) || at[u].bonds.iter().any(|&(_, k)| k >= 2)) {
+                    if !comp[w] && (u == d || at[u].bonds.iter().any(|&(_, k)| k >= 2)) && (at[w].bonds.iter().any(|&(_, k)| k >= 2) || (matches!(at[w].z, 7 | 8 | 16) && at[w].num_h > 0) || bt >= 2) {
                         comp[w] = true;
                         st.push(w);
                     }
                 }
             }
+            // C also merges existing groups that lie behind sp3 links of the conjugated system (not understood): refuse
+            {
+                let mut loose = vec![false; n];
+                let mut st = vec![d];
+                loose[d] = true;
+                while let Some(u) = st.pop() {
+                    for &(w, bt) in &at[u].bonds {
+                        if !loose[w] && (bt >= 2 || at[w].bonds.iter().any(|&(_, k)| k >= 2) || at[u].bonds.iter().any(|&(_, k)| k >= 2)) {
+                            loose[w] = true;
+                            st.push(w);
+                        }
+                    }
+                }
+                let g0 = group[d];
+                if (0..n).any(|x| group[x] != 0 && group[x] != g0 && !reach.contains(&x)) {
+                    return Err(NeedsBns(15));
+                }
+            }
             let gid = reach.iter().map(|&e| group[e]).find(|&g| g != 0);
             let others = (0..n).any(|x| comp[x] && x != d && !reach.contains(&x) && endpoint_info(at, x).is_some() && (at[x].num_h > 0 || at[x].bonds.iter().any(|&(_, k)| k == 2)) && gid.map_or(true, |g| group[x] != g));
             if others {
-                return Err(NeedsBns(13));
+                for x in 0..n {
+                    if comp[x] && x != d && !reach.contains(&x) && endpoint_info(at, x).is_some() && (at[x].num_h > 0 || at[x].bonds.iter().any(|&(_, k)| k == 2)) {
+                        reach.push(x);
+                    }
+                }
             }
         }
+        let mut old: Vec<usize> = reach.iter().map(|&e| group[e]).filter(|&g| g != 0).collect();
+        old.sort_unstable();
+        old.dedup();
         if reach.len() > 1 {
             let id = match old.first() { Some(&g) => g, None => { next_group += 1; next_group } };
             for g in group.iter_mut() {
