@@ -1273,6 +1273,15 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                             if st_symm[lcn(other[0])] != st_symm[lcn(other[1])] {
                                 let (r1, r2) = (c.canon_rank[n_loc], c.canon_rank[c_loc]);
                                 imine_bonds.push((r1.max(r2), r1.min(r2)));
+                            } else if ring_component(&cadj, c_loc) != usize::MAX && (0..m).any(|u| u != c_loc && cadj[u].len() >= 3 && ring_component(&cadj, u) == ring_component(&cadj, c_loc) && {
+                                let o = &atoms_in[idx[members[u]]];
+                                (0..o.valence as usize).any(|q| {
+                                    let w = o.neighbor[q] as usize;
+                                    o.bond_type[q] == 2 && keep[w] && local[&newidx[w]] != n_loc && matches!(atoms_in[w].el_number, 6 | 7) && cadj[local[&newidx[w]]].len() >= 2 && ring_component(&cadj, local[&newidx[w]]) != ring_component(&cadj, c_loc)
+                                })
+                            }) {
+                                // the symmetric ring also carries another exocyclic double bond (1,4-bis-ylidene): C keeps `?` for this N-H bond (not reproduced)
+                                { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO NH-bis {}", line!()); } return Err(Unsupported::Stereo) };
                             }
                         }
                         continue;
