@@ -1598,6 +1598,15 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             } else if cage_unc {
                 undef_uncertain = true;
             }
+            if !bstereo.is_empty() && stereo.iter().any(|&(r, _)| (0..m).find(|&l| c.canon_rank[l] == r).map_or(false, |x| {
+                // a defined centre in a cyclopropane whose ring neighbour carries an exocyclic double bond: C may drop the centre
+                cadj[x].iter().any(|&u| cadj[x].iter().any(|&w| w > u && cadj[u].contains(&w) && [u, w].iter().any(|&y| {
+                    let a = &atoms_in[idx[members[y]]];
+                    (0..a.valence as usize).any(|k| a.bond_type[k] == 2 && { let z = a.neighbor[k] as usize; !members.iter().any(|&g| g == z) || { let zl = members.iter().position(|&g| g == z).unwrap(); zl != x && zl != u && zl != w } })
+                })))
+            })) {
+                { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO cyclopropane ylidene {}", line!()); } return Err(Unsupported::Stereo) };
+            }
             if either_seen && !bstereo.is_empty() {
                 { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO either+bond {}", line!()); } return Err(Unsupported::Stereo) };
             }
