@@ -1574,13 +1574,13 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     cage_locals.push((c.canon_rank[others[0]], others[0]));
                 }
             }
-            if (cage_locals.len() == 4 || (cage_locals.len() >= 2 && (0..m).all(|x| ring_component(&cadj, x) != ring_component(&cadj, cage_locals[0].1) || (0..atoms_in[idx[members[x]]].valence as usize).all(|k| atoms_in[idx[members[x]]].bond_type[k] == 1 || (atoms_in[idx[members[x]]].bond_type[k] == 2 && {
+            if (cage_locals.len() == 4 || (cage_locals.len() >= 2 && (cage_locals.len() == 2 && cage_locals.iter().any(|&(_, l)| cadj[l].len() >= 4) || (0..m).all(|x| ring_component(&cadj, x) != ring_component(&cadj, cage_locals[0].1) || (0..atoms_in[idx[members[x]]].valence as usize).all(|k| atoms_in[idx[members[x]]].bond_type[k] == 1 || (atoms_in[idx[members[x]]].bond_type[k] == 2 && {
                     // isolated ring C=C (not conjugated with another sp2 ring atom)
                     let xa = &atoms_in[idx[members[x]]];
                     let nb = xa.neighbor[k] as usize;
                     let isolated = |at: &InpAtom, partner: usize| (0..at.valence as usize).all(|q| at.neighbor[q] as usize == partner || { let w = &atoms_in[at.neighbor[q] as usize]; (0..w.valence as usize).all(|r| w.bond_type[r] == 1) });
                     isolated(xa, nb) && isolated(&atoms_in[nb], idx[members[x]])
-                }))))) && !stereo.is_empty() && st_symm.len() == m && cage_locals.iter().all(|&(_, l)| ring_component(&cadj, l) == ring_component(&cadj, cage_locals[0].1)) && cage_locals.iter().all(|&(_, l)| st_symm[l] == st_symm[cage_locals[0].1] || true) {
+                })))))) && !stereo.is_empty() && st_symm.len() == m && cage_locals.iter().all(|&(_, l)| ring_component(&cadj, l) == ring_component(&cadj, cage_locals[0].1)) && cage_locals.iter().all(|&(_, l)| st_symm[l] == st_symm[cage_locals[0].1] || true) {
                 // adamantane-type cage (four bridgeheads) next to a defined centre: all bridgeheads are `?`
                 undef_uncertain = false;
                 undefined_centre = true;
