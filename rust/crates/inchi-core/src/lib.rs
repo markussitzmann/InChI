@@ -857,7 +857,8 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 let bare_eq = others.iter().enumerate().any(|(i, &u)| others.iter().skip(i + 1).any(|&w| st_symm[u] == st_symm[w]));
                 let all_diff = others.iter().enumerate().all(|(i, &u)| others.iter().skip(i + 1).all(|&w| iso_col[u] != iso_col[w]));
                 let split = if dbl.is_empty() { bare_eq && all_diff } else { others.iter().enumerate().any(|(i, &u)| others.iter().skip(i + 1).any(|&w| st_symm[u] == st_symm[w] && iso_col[u] != iso_col[w])) };
-                if capable && split {
+                let marked = (0..a.valence as usize).any(|k| a.bond_stereo[k] != 0) || a.z != 0.0;
+                if capable && split && (marked || !dbl.is_empty()) {
                     return Err(Unsupported::Isotopes);
                 }
             }
