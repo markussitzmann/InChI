@@ -1859,7 +1859,25 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         s.push_str(&format!("/p{p_layer:+}"));
     }
     let iso_out: bool = built.iter().any(|c| !c.iso.is_empty());
-    if iso_out && ((0..built.len()).any(|i| !built[i].iso.is_empty() && (0..built.len()).any(|j| j != i && compare_components(&built[i], &built[j]) == std::cmp::Ordering::Equal)) || p_layer != 0 || built.iter().any(|c| c.charge != 0 || !c.stereo.is_empty() || !c.bstereo.is_empty())) {
+    if iso_out {
+        // identical components are ordered by their isotope lists: more entries first, then (atom, shift) pairs descending
+        let n = built.len();
+        let mut i = 0;
+        while i < n {
+            let mut j = i + 1;
+            while j < n && compare_components(&built[i], &built[j]) == std::cmp::Ordering::Equal { j += 1; }
+            if j - i > 1 {
+                if built[i..j].iter().any(|c| c.iso.iter().any(|e| e.2 > 0 || e.3 > 0)) { return Err(Unsupported::Isotopes); }
+                built[i..j].sort_by(|a, b| {
+                    let ka: Vec<(u16, i32)> = a.iso.iter().map(|e| (e.0, e.1.unwrap_or(0))).collect();
+                    let kb: Vec<(u16, i32)> = b.iso.iter().map(|e| (e.0, e.1.unwrap_or(0))).collect();
+                    kb.len().cmp(&ka.len()).then_with(|| kb.cmp(&ka))
+                });
+            }
+            i = j;
+        }
+    }
+    if iso_out && (p_layer != 0 || built.iter().any(|c| c.charge != 0 || !c.stereo.is_empty() || !c.bstereo.is_empty())) {
         return Err(Unsupported::Isotopes);
     }
     if iso_out {
