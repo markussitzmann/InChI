@@ -763,6 +763,8 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         let mut either_bonds: Vec<(u16, u16)> = Vec::new();
         let mut either_bonds_other = false;
         let mut sym_ring_eq = false;
+        let mut sym_ring_subst = false;
+        let mut sym_end_atoms: Vec<(usize, usize)> = Vec::new();
         let mut sym_ring_eq_rp = false;
         let mut ring_pend: Vec<(usize, u16, u16)> = Vec::new();
     let mut sym_ends = 0;
@@ -1330,6 +1332,8 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                             continue;
                         }
                         sym_ends += 1; // not stereogenic by constitution, unless other stereo breaks the tie
+                        if subst_ring(&sa, li) || subst_ring(&sb, lj) { sym_ring_subst = true; }
+                        sym_end_atoms.push((li, lj));
                         if ring_eq(&sa, li) || ring_eq(&sb, lj) {
                             let (end_l, other_a) = if ring_eq(&sa, li) { (li, ib) } else { (lj, ia) };
                             if tgroups.is_empty() && atoms_in[other_a].el_number == 7 && !polycyclic_at(&cadj, li) && !polycyclic_at(&cadj, lj) {
@@ -1501,7 +1505,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             if either_seen && !bstereo.is_empty() {
                 { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO either+bond {}", line!()); } return Err(Unsupported::Stereo) };
             }
-            if sym_ends > 0 && ((sym_ends > 1 && sym_ring_eq) || !stereo.is_empty() || (!bstereo.is_empty() && (bstereo.len() == 1 && bstereo.iter().any(|&(a1, b1, _)| [a1, b1].iter().any(|&r| (0..m).find(|&l| c.canon_rank[l] == r).map_or(true, |l| c.symm.len() != m || (0..m).filter(|&x| c.symm[x] == c.symm[l]).count() > 1)))) && tgroups.iter().any(|t| t.endpoints.iter().any(|&e| st_symm.len() == m && (0..m).filter(|&x| st_symm[x] == st_symm[e]).count() > 1))) || members.iter().any(|&g| { let x = &atoms_in[idx[g]]; (0..x.valence as usize).any(|k| x.bond_stereo[k] != 0) })) {
+            if sym_ends > 0 && ((sym_ends > 1 && sym_ring_eq && (sym_ends > 2 || sym_ring_subst || !stereo.is_empty() || !bstereo.is_empty() || (0..sym_end_atoms.len()).any(|x| (x + 1..sym_end_atoms.len()).any(|y| { let (p, q) = (sym_end_atoms[x], sym_end_atoms[y]); [p.0, p.1].iter().any(|&u| [q.0, q.1].iter().any(|&w| ring_component(&cadj, u) == ring_component(&cadj, w) && ring_component(&cadj, u) != usize::MAX && cadj[u].len() > 1)) })))) || !stereo.is_empty() || (!bstereo.is_empty() && (bstereo.len() == 1 && bstereo.iter().any(|&(a1, b1, _)| [a1, b1].iter().any(|&r| (0..m).find(|&l| c.canon_rank[l] == r).map_or(true, |l| c.symm.len() != m || (0..m).filter(|&x| c.symm[x] == c.symm[l]).count() > 1)))) && tgroups.iter().any(|t| t.endpoints.iter().any(|&e| st_symm.len() == m && (0..m).filter(|&x| st_symm[x] == st_symm[e]).count() > 1))) || members.iter().any(|&g| { let x = &atoms_in[idx[g]]; (0..x.valence as usize).any(|k| x.bond_stereo[k] != 0) })) {
                 { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
             }
             if ring_pair_ranks.len() >= 2 {
