@@ -1344,7 +1344,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                             }
                         }
                         // rigid polycycles can make the symmetric branches diastereotopic (C then keeps the bond)
-                        if (!distinct(&sa) && polycyclic_at(&cadj, li)) || (!distinct(&sb) && polycyclic_at(&cadj, lj)) {
+                        if (!distinct(&sa) && polycyclic_at(&cadj, li) && bridged_at(&cadj, li)) || (!distinct(&sb) && polycyclic_at(&cadj, lj) && bridged_at(&cadj, lj)) {
                             { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO polycyc {}", line!()); } return Err(Unsupported::Stereo) };
                         }
                         continue;
@@ -1919,6 +1919,40 @@ mod tests {
 }
 
 /// True if atom `v` lies in a ring system with cyclomatic number >= 2 (fused/bridged rings).
+/// True if the ring system of `v` is bridged (a cage): some ring atom with three ring bonds has no ring-bonded partner of ring degree >= 3,
+/// whereas in fused systems the two fusion atoms are adjacent (spiro atoms have four ring bonds).
+fn bridged_at(adj: &[Vec<usize>], v: usize) -> bool {
+    let n = adj.len();
+    let ring_edge = |a: usize, b: usize| {
+        let mut seen = vec![false; n];
+        seen[a] = true;
+        let mut st = vec![a];
+        while let Some(u) = st.pop() {
+            for &w in &adj[u] {
+                if (u == a && w == b) || (u == b && w == a) || seen[w] {
+                    continue;
+                }
+                seen[w] = true;
+                st.push(w);
+            }
+        }
+        seen[b]
+    };
+    let mut comp = vec![false; n];
+    let mut st = vec![v];
+    comp[v] = true;
+    while let Some(u) = st.pop() {
+        for &w in &adj[u] {
+            if ring_edge(u, w) && !comp[w] {
+                comp[w] = true;
+                st.push(w);
+            }
+        }
+    }
+    let rdeg: Vec<usize> = (0..n).map(|u| if comp[u] { adj[u].iter().filter(|&&w| comp[w] && ring_edge(u, w)).count() } else { 0 }).collect();
+    (0..n).any(|u| rdeg[u] == 3 && !adj[u].iter().any(|&w| comp[w] && rdeg[w] >= 3 && ring_edge(u, w)))
+}
+
 fn polycyclic_at(adj: &[Vec<usize>], v: usize) -> bool {
     let n = adj.len();
     let connected_without = |a: usize, b: usize| {
