@@ -1240,6 +1240,17 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         continue; // C=N+R2 with equivalent R: no stereo bond
                     }
                     let iminium_ok = tgroups.is_empty() && { let e = |x: &InpAtom, sx: &Vec<usize>, y: &InpAtom, sy: &Vec<usize>| x.el_number == 7 && x.charge == 1 && x.num_h == 0 && sx.len() == 2 && y.el_number == 6 && sy.len() == 2; e(a, &sa, b, &sb) || e(b, &sb, a, &sa) };
+                    if st_symm.len() == m {
+                        // ylides C=S(R)R, C=Si, and C=X+ with equivalent substituents on the carbon end: no stereo bond in C
+                        let hyper = |x: &InpAtom, sx: &Vec<usize>| (x.el_number == 16 && x.charge == 0 && sx.len() == 2) || x.el_number == 14;
+                        let eqc = |sy: &Vec<usize>| sy.len() == 2 && st_symm[local[&newidx[sy[0]]]] == st_symm[local[&newidx[sy[1]]]];
+                        if (hyper(a, &sa) && b.el_number == 6) || (hyper(b, &sb) && a.el_number == 6) {
+                            continue;
+                        }
+                        if (a.el_number != 6 && matches!(a.el_number, 8 | 16 | 7) && a.charge == 1 && b.el_number == 6 && eqc(&sb)) || (b.el_number != 6 && matches!(b.el_number, 8 | 16 | 7) && b.charge == 1 && a.el_number == 6 && eqc(&sa)) {
+                            continue;
+                        }
+                    }
                     if !c_n && !iminium_ok && ((a.el_number != 6 && sb.len() == 2) || (b.el_number != 6 && sa.len() == 2)) {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) }; // C=N, N=N ...: lone-pair rules not implemented
                     }
