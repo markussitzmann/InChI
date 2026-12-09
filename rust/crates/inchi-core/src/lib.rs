@@ -870,7 +870,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                             seen[w] && nbl.iter().all(|&o| o == u || o == w || !seen[o]) && (0..m).all(|x| !seen[x] || x == li || cadj[x].len() <= 2 || ({ let q = &atoms_in[idx[members[x]]]; q.el_number != 6 && q.el_number != 14 || (0..q.valence as usize).any(|k| q.bond_type[k] >= 2) }))
                         })) {
                             // spiro: not stereogenic, no `?`
-                        } else if (polycyclic_at(&cadj, li) && !eq_nonring && {
+                        } else if (polycyclic_at(&cadj, li) && bridged_at(&cadj, li) && !eq_nonring && {
                             // class sizes [1,1,2], [1,2] or [1,3]: bridgeheads of cages (adamantane etc.)
                             let mut sz: Vec<usize> = Vec::new();
                             let mut i0 = 0;
@@ -1919,8 +1919,8 @@ mod tests {
 }
 
 /// True if atom `v` lies in a ring system with cyclomatic number >= 2 (fused/bridged rings).
-/// True if the ring system of `v` is bridged (a cage): some ring atom with three ring bonds has no ring-bonded partner of ring degree >= 3,
-/// whereas in fused systems the two fusion atoms are adjacent (spiro atoms have four ring bonds).
+/// True if the ring system of `v` is bridged (a cage): two non-adjacent ring atoms joined by three internally vertex-disjoint ring paths
+/// (norbornane, adamantane, dibenzobarrelene bridgeheads). Fused and spiro systems only have adjacent branch atoms.
 fn bridged_at(adj: &[Vec<usize>], v: usize) -> bool {
     let n = adj.len();
     let ring_edge = |a: usize, b: usize| {
@@ -1949,8 +1949,64 @@ fn bridged_at(adj: &[Vec<usize>], v: usize) -> bool {
             }
         }
     }
-    let rdeg: Vec<usize> = (0..n).map(|u| if comp[u] { adj[u].iter().filter(|&&w| comp[w] && ring_edge(u, w)).count() } else { 0 }).collect();
-    (0..n).any(|u| rdeg[u] == 3 && !adj[u].iter().any(|&w| comp[w] && rdeg[w] >= 3 && ring_edge(u, w)))
+    let nb: Vec<Vec<usize>> = (0..n).map(|u| if comp[u] { adj[u].iter().cloned().filter(|&w| comp[w] && ring_edge(u, w)).collect() } else { Vec::new() }).collect();
+    let branch: Vec<usize> = (0..n).filter(|&u| nb[u].len() >= 3).collect();
+    // number of internally vertex-disjoint s-t paths (unit vertex capacities), capped at 3
+    let paths = |s: usize, t: usize| -> usize {
+        // node splitting: in(u)=2u, out(u)=2u+1; capacity 1 on in->out (infinite for s,t), 1 on edges
+        let m = 2 * n;
+        let mut cap = vec![std::collections::HashMap::<usize, i32>::new(); m];
+        let mut add = |cap: &mut Vec<std::collections::HashMap<usize, i32>>, a: usize, b: usize, c: i32| {
+            *cap[a].entry(b).or_insert(0) += c;
+            cap[b].entry(a).or_insert(0);
+        };
+        for u in 0..n {
+            if comp[u] {
+                add(&mut cap, 2 * u, 2 * u + 1, if u == s || u == t { 3 } else { 1 });
+                for &w in &nb[u] {
+                    add(&mut cap, 2 * u + 1, 2 * w, 1);
+                }
+            }
+        }
+        let (src, dst) = (2 * s + 1, 2 * t);
+        let mut flow = 0;
+        while flow < 3 {
+            let mut prev = vec![usize::MAX; m];
+            prev[src] = src;
+            let mut q = std::collections::VecDeque::from([src]);
+            while let Some(u) = q.pop_front() {
+                if u == dst {
+                    break;
+                }
+                for (&w, &c) in cap[u].iter() {
+                    if c > 0 && prev[w] == usize::MAX {
+                        prev[w] = u;
+                        q.push_back(w);
+                    }
+                }
+            }
+            if prev[dst] == usize::MAX {
+                break;
+            }
+            let mut x = dst;
+            while x != src {
+                let p = prev[x];
+                *cap[p].get_mut(&x).unwrap() -= 1;
+                *cap[x].get_mut(&p).unwrap() += 1;
+                x = p;
+            }
+            flow += 1;
+        }
+        flow
+    };
+    for (x, &a) in branch.iter().enumerate() {
+        for &b in branch.iter().skip(x + 1) {
+            if !nb[a].contains(&b) && paths(a, b) >= 3 {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn polycyclic_at(adj: &[Vec<usize>], v: usize) -> bool {
