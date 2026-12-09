@@ -1877,9 +1877,12 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             i = j;
         }
     }
-    if iso_out && (p_layer != 0 || built.iter().any(|c| c.charge != 0 || !c.stereo.is_empty() || !c.bstereo.is_empty())) {
+    let has_st = built.iter().any(|c| !c.stereo.is_empty() || !c.bstereo.is_empty());
+    if iso_out && built.iter().any(|c| c.meso) { return Err(Unsupported::Isotopes); }
+    if iso_out && (p_layer != 0 || built.iter().any(|c| c.charge != 0) || (has_st && (1..built.len()).any(|j| compare_components(&built[j - 1], &built[j]) == std::cmp::Ordering::Equal))) {
         return Err(Unsupported::Isotopes);
     }
+    let mut iso_sfx = String::new();
     if iso_out {
         let fmt_c = |c: &Component| -> String { c.iso.iter().map(|&(n, d, nt, nd)| {
             let mut e = n.to_string();
@@ -1900,9 +1903,9 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             if j - i > 1 { txt.push(format!("{}*{}", j - i, raw[i])); } else { txt.push(raw[i].clone()); }
             i = j;
         }
-        s.push_str("/i");
-        s.push_str(&txt.join(";"));
-        return Ok(s);
+        iso_sfx.push_str("/i");
+        iso_sfx.push_str(&txt.join(";"));
+        let _ = ();
     }
     // tetrahedral stereo (single stereo component only)
     let sc: Vec<usize> = (0..built.len()).filter(|&i| !built[i].stereo.is_empty() || !built[i].bstereo.is_empty()).collect();
@@ -1943,7 +1946,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 s.push_str(&m);
                 s.push_str("/s1");
             }
-            return Ok(s);
+            s.push_str(&iso_sfx); return Ok(s);
         }
     }
     if sc.len() > 1 || (sc.len() == 1 && built.len() > 1 && (0..built.len()).any(|j| j != sc[0] && built[j].ct == built[sc[0]].ct && built[j].nat == built[sc[0]].nat)) {
@@ -1958,7 +1961,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             s.push_str(&parts.join(";"));
         }
         if st.is_empty() {
-            return Ok(s);
+            s.push_str(&iso_sfx); return Ok(s);
         }
         let meso_out = built[i].meso;
         if meso_out && (!built[i].bstereo.is_empty() || (st.iter().any(|x| x.1 == 3) && !built[i].pseudo_p)) {
@@ -1982,6 +1985,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             s.push_str("/s1");
         }
     }
+    s.push_str(&iso_sfx);
     Ok(s)
 }
 
