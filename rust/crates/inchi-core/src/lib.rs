@@ -147,6 +147,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     let mut imin_bonds: Vec<(usize, usize)> = Vec::new();
     let mut betaine = false;
     let mut prim_pair: Option<(usize, usize)> = None;
+    let mut oxq_n: Option<usize> = None;
     let mut dead_h = vec![false; atoms_in.len()];
     {
         let charged: Vec<usize> = (0..atoms_in.len()).filter(|&i| atoms_in[i].charge != 0 && !nitro[i] && !(atoms_in[i].valence == 0 && matches!(atoms_in[i].el_number, 3 | 11 | 19 | 37 | 55))).collect();
@@ -386,7 +387,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 let b = &atoms_in[o];
                 b.el_number == 8 && b.charge == 0 && b.valence == 1 && b.num_h == 1 && b.bond_type[0] == 1 && {
                     let c = &atoms_in[b.neighbor[0] as usize];
-                    c.charge == 0 && (0..c.valence as usize).any(|k| c.bond_type[k] == 2 && (matches!(atoms_in[c.neighbor[k] as usize].el_number, 8 | 16) || (c.el_number == 6 && atoms_in[c.neighbor[k] as usize].el_number == 6)))
+                    c.charge == 0 && (0..c.valence as usize).any(|k| c.bond_type[k] == 2 && (matches!(atoms_in[c.neighbor[k] as usize].el_number, 8 | 16) || (c.el_number == 6 && atoms_in[c.neighbor[k] as usize].el_number == 6) || (c.el_number == 7 && atoms_in[c.neighbor[k] as usize].el_number == 6)))
                 }
             };
             let acids: Vec<usize> = (0..atoms_in.len()).filter(|&o| acid_ok(o)).collect();
@@ -413,6 +414,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 return Err(Unsupported::Charge);
             }
             if let (true, Some(o)) = (quat || quat_any, acid) {
+                if atoms_in[atoms_in[o].neighbor[0] as usize].el_number == 7 { oxq_n = Some(atoms_in[o].neighbor[0] as usize); }
                 owned[o].num_h -= 1;
                 owned[o].charge = -1;
                 betaine = true;
@@ -1360,9 +1362,10 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     if coincident || has_radical || (members.iter().any(|&g| atoms_in[idx[g]].charge != 0 && !nitro[idx[g]]) && {
                         // only saturated onium centres (quaternary N+/P+ without double bonds) and no N/O/S-H donor anywhere:
                         // delocalised cations (iminium, amidinium) lose the bond stereo in C, and quats with mobile-H groups move a proton (/p+1)
-                        let saturated = members.iter().all(|&g| { let x = &atoms_in[idx[g]]; x.charge == 0 || (x.charge == 1 && matches!(x.el_number, 7 | 15) && (0..x.valence as usize).all(|q| x.bond_type[q] == 1)) || (x.charge == -1 && x.el_number == 5 && (0..x.valence as usize).all(|q| x.bond_type[q] == 1)) });
-                        let donor = !tgroups.is_empty() || (0..atoms_in.len()).any(|x| matches!(atoms_in[x].el_number, 7 | 8 | 16) && (num_h[x] > 0));
-                        (!saturated && !(cp_mode && charge_points(atoms_in).2)) || (donor && !(cp_mode && charge_points(atoms_in).2 && charge_points(atoms_in).0.iter().all(|&b| !b) && saturated && tgroups.is_empty() && !(0..atoms_in.len()).any(|x| matches!(atoms_in[x].el_number, 7 | 8 | 16) && atoms_in[x].num_h > 0 && (atoms_in[x].el_number == 16 || (0..atoms_in[x].valence as usize).any(|k| { let w = atoms_in[x].neighbor[k] as usize; (0..atoms_in[w].valence as usize).any(|q| atoms_in[w].bond_type[q] != 1) }))))) || p_total != 0 || betaine
+                        let saturated = members.iter().all(|&g| { let x = &atoms_in[idx[g]]; x.charge == 0 || (betaine && x.charge == -1 && x.el_number == 8 && x.valence == 1) || (x.charge == 1 && matches!(x.el_number, 7 | 15) && (0..x.valence as usize).all(|q| x.bond_type[q] == 1)) || (x.charge == -1 && x.el_number == 5 && (0..x.valence as usize).all(|q| x.bond_type[q] == 1)) });
+                        let oxime_oh = |x: usize| atoms_in[x].el_number == 8 && atoms_in[x].valence == 1 && atoms_in[x].num_h == 1 && atoms_in[atoms_in[x].neighbor[0] as usize].el_number == 7 && { let n = &atoms_in[atoms_in[x].neighbor[0] as usize]; n.charge == 0 && (0..n.valence as usize).any(|q| n.bond_type[q] == 2 && atoms_in[n.neighbor[q] as usize].el_number == 6) };
+                        let donor = !tgroups.is_empty() || (0..atoms_in.len()).any(|x| matches!(atoms_in[x].el_number, 7 | 8 | 16) && (num_h[x] > 0) && !oxime_oh(x));
+                        (!saturated && !(cp_mode && charge_points(atoms_in).2)) || (donor && !(cp_mode && charge_points(atoms_in).2 && charge_points(atoms_in).0.iter().all(|&b| !b) && saturated && tgroups.is_empty() && !(0..atoms_in.len()).any(|x| matches!(atoms_in[x].el_number, 7 | 8 | 16) && atoms_in[x].num_h > 0 && (atoms_in[x].el_number == 16 || (0..atoms_in[x].valence as usize).any(|k| { let w = atoms_in[x].neighbor[k] as usize; (0..atoms_in[w].valence as usize).any(|q| atoms_in[w].bond_type[q] != 1) }))))) || ((p_total != 0 || betaine) && !(oxq_n.map_or(false, |n| (n == ia && atoms_in[ib].num_h >= 1) || (n == ib && atoms_in[ia].num_h >= 1)) && p_total == 1 && betaine && saturated && tgroups.is_empty() && !donor))
                     }) {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
