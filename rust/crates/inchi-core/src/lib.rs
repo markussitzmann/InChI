@@ -1859,19 +1859,31 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         s.push_str(&format!("/p{p_layer:+}"));
     }
     let iso_out: bool = built.iter().any(|c| !c.iso.is_empty());
-    if iso_out && (built.len() != 1 || p_layer != 0 || built.iter().any(|c| c.charge != 0 || !c.stereo.is_empty() || !c.bstereo.is_empty())) {
+    if iso_out && ((0..built.len()).any(|i| !built[i].iso.is_empty() && (0..built.len()).any(|j| j != i && compare_components(&built[i], &built[j]) == std::cmp::Ordering::Equal)) || p_layer != 0 || built.iter().any(|c| c.charge != 0 || !c.stereo.is_empty() || !c.bstereo.is_empty())) {
         return Err(Unsupported::Isotopes);
     }
     if iso_out {
-        let txt: Vec<String> = built[0].iso.iter().map(|&(n, d, nt, nd)| {
+        let fmt_c = |c: &Component| -> String { c.iso.iter().map(|&(n, d, nt, nd)| {
             let mut e = n.to_string();
             if let Some(d) = d { e.push(if d < 0 { '-' } else { '+' }); e.push_str(&d.abs().to_string()); }
             if nt > 0 { e.push('T'); if nt > 1 { e.push_str(&nt.to_string()); } }
             if nd > 0 { e.push('D'); if nd > 1 { e.push_str(&nd.to_string()); } }
             e
-        }).collect();
+        }).collect::<Vec<_>>().join(",") };
+        let raw: Vec<String> = built.iter().map(|c| fmt_c(c)).collect();
+        let mut txt: Vec<String> = Vec::new();
+        let mut i = 0;
+        while i < built.len() {
+            let mut j = i + 1;
+            while j < built.len() && !raw[i].is_empty() && raw[j] == raw[i] {
+                if built[j].ct != built[i].ct { return Err(Unsupported::Isotopes); }
+                j += 1;
+            }
+            if j - i > 1 { txt.push(format!("{}*{}", j - i, raw[i])); } else { txt.push(raw[i].clone()); }
+            i = j;
+        }
         s.push_str("/i");
-        s.push_str(&txt.join(","));
+        s.push_str(&txt.join(";"));
         return Ok(s);
     }
     // tetrahedral stereo (single stereo component only)
