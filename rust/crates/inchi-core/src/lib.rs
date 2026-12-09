@@ -1117,6 +1117,24 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     undef_ranks.push(c.canon_rank[li]);
                     continue;
                 }
+                if std::env::var("NOC2D").is_err() && (vv == 3 || vv == 4) {
+                    let raw = |k: usize| -> [f64; 3] {
+                        let b = &atoms_in[a.neighbor[k] as usize];
+                        let (dx, dy) = (b.x - a.x, b.y - a.y);
+                        let len = (dx * dx + dy * dy).sqrt();
+                        let dz = match a.bond_stereo[k] { 1 => len, 6 => -len, _ => 0.0 };
+                        [dx, dy, dz]
+                    };
+                    let mut order: Vec<usize> = ks.iter().cloned().filter(|&k| !keep[a.neighbor[k] as usize]).collect();
+                    order.extend(ks.iter().cloned().filter(|&k| keep[a.neighbor[k] as usize]));
+                    let vecs: Vec<[f64; 3]> = order.iter().map(|&k| raw(k)).collect();
+                    let has_h = vv == 3;
+                    if !stereo::c_parity_defined(&vecs, has_h) {
+                        undefined_centre = true;
+                        undef_ranks.push(c.canon_rank[li]);
+                        continue;
+                    }
+                }
                 let mut p: Vec<[f64; 3]> = nb.iter().map(|&(_, k)| pos(k)).collect();
                 if vv == 3 {
                     let sum = [p[0][0] + p[1][0] + p[2][0], p[0][1] + p[1][1] + p[2][1], p[0][2] + p[1][2] + p[2][2]];
