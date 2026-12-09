@@ -113,6 +113,10 @@ pub fn find_groups(at: &[TAtom]) -> Result<Vec<TGroup>, NeedsBns> {
     if !at.iter().any(|x| x.charge < 0) && !(0..n).any(|i| endpoint_info(at, i).map_or(false, |e| e.donor)) {
         return Ok(Vec::new());
     }
+    // only N- anions without H (azolates, sulfonamide/imide N-R) and no H donor anywhere: C forms no group and keeps `/q-1`
+    if at.iter().enumerate().all(|(xi, x)| x.charge != -1 || { let mut dist = vec![usize::MAX; n]; dist[xi] = 0; let mut q = std::collections::VecDeque::from([xi]); let mut near = false; while let Some(u) = q.pop_front() { if dist[u] >= 4 { continue; } for &(w, _) in &at[u].bonds { if dist[w] == usize::MAX { dist[w] = dist[u] + 1; q.push_back(w); if at[w].bonds.iter().any(|&(y, k)| k == 2 && matches!(at[y].z, 8 | 16) && y != w) && at[w].z == 6 { near = true; } } } } !near }) && at.iter().all(|x| x.charge == 0 || (x.charge == -1 && x.z == 7 && x.num_h == 0 && x.bonds.len() >= 2)) && at.iter().any(|x| x.charge < 0) && !(0..n).any(|i| endpoint_info(at, i).map_or(false, |e| e.donor)) {
+        return Ok(Vec::new());
+    }
     // a proton can only be moved to an acid site: terminal O/S/Se on an unsaturated C (C=O, enol) or on N (oxime, N-oxide)
     let no_acc = !at.iter().any(|o| matches!(o.z, 8 | 16 | 34) && o.bonds.len() == 1 && o.bonds.iter().any(|&(w, _)| (at[w].z == 6 && at[w].charge == 0 && at[w].bonds.iter().any(|&(_, k)| k >= 2)) || at[w].z == 7 || (matches!(at[w].z, 15 | 16) && (o.num_h > 0 || o.charge < 0))) || (o.z == 16 && o.num_h > 0));
     for a in at {
