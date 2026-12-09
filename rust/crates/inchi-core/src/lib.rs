@@ -448,7 +448,11 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             for &i in &charged {
                 let a = &atoms_in[i];
                 let explicit_h = (0..a.valence as usize).any(|k| atoms_in[a.neighbor[k] as usize].el_number == 1);
-                let ok = if a.charge == -1 {
+                let amidate = a.charge == -1 && a.el_number == 7 && a.valence == 1 && a.num_h >= 1 && a.bond_type[0] == 1 && {
+                    let c = &atoms_in[a.neighbor[0] as usize];
+                    c.el_number == 6 && (0..c.valence as usize).any(|k| c.bond_type[k] == 2 && matches!(atoms_in[c.neighbor[k] as usize].el_number, 8 | 16))
+                };
+                let ok = if amidate { true } else if a.charge == -1 {
                     // acid-type anions only: O-/S- on an atom that also carries =O/=S; halides
                     (matches!(a.el_number, 8 | 16) && a.valence == 1 && {
                         let c = &atoms_in[a.neighbor[0] as usize];
@@ -471,7 +475,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 } {
                     continue; // lone alkoxide on a saturated carbon (no mobile H possible): keeps `/q-1`
                 }
-                if charged.len() == 1 && a.charge == -1 && a.el_number == 7 && a.radical == 0 && !explicit_h && !near_opposite(i) {
+                if charged.len() == 1 && a.charge == -1 && a.el_number == 7 && a.radical == 0 && !explicit_h && !near_opposite(i) && !amidate {
                     continue; // lone N- anion: keeps its charge, mobile-H groups (if any) come from find_groups
                 }
                 if !ok || near_opposite(i) || a.radical != 0 {
