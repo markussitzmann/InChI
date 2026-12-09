@@ -732,7 +732,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         };
         let none_code: u16 = 511 * 16;
         let has_iso = (0..m).any(|l| iso_code(l) != none_code);
-        if has_iso && (!tgroups.is_empty() || atoms_in.iter().any(|a| a.charge != 0)) {
+        if has_iso && (!tgroups.is_empty()) {
             return Err(Unsupported::Isotopes);
         }
         let numi: Vec<u16> = if has_iso { (0..m).map(iso_code).collect() } else { Vec::new() };
@@ -1879,7 +1879,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
     }
     let has_st = built.iter().any(|c| !c.stereo.is_empty() || !c.bstereo.is_empty());
     if iso_out && built.iter().any(|c| c.meso) { return Err(Unsupported::Isotopes); }
-    if iso_out && (p_layer != 0 || built.iter().any(|c| c.charge != 0) || (has_st && (1..built.len()).any(|j| compare_components(&built[j - 1], &built[j]) == std::cmp::Ordering::Equal))) {
+    if iso_out && (p_layer != 0 || (has_st && (1..built.len()).any(|j| compare_components(&built[j - 1], &built[j]) == std::cmp::Ordering::Equal))) {
         return Err(Unsupported::Isotopes);
     }
     let mut iso_sfx = String::new();
