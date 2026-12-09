@@ -798,6 +798,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         let mut imine_bonds: Vec<(u16, u16)> = Vec::new();
         let mut ring_pair_ranks: Vec<u16> = Vec::new();
             let mut tie_ranks: Vec<u16> = Vec::new();
+            let mut tie_locals: Vec<usize> = Vec::new();
         let mut ring_pair_locals: Vec<(u16, usize)> = Vec::new();
         let mut bstereo: Vec<(u16, u16, i8)> = Vec::new();
         let mut meso = false;
@@ -990,6 +991,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                 };
                 if syms.windows(2).any(|w| w[0] == w[1]) && tie_ok {
                     tie_ranks.push(c.canon_rank[li]);
+                    tie_locals.push(li);
                 }
                 if syms.windows(2).any(|w| w[0] == w[1]) && !tie_ok {
                     { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
@@ -1126,6 +1128,9 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             if !tie_ranks.is_empty() {
                 // ring centres with two equivalent ring neighbours (cis/trans 1,4-disubstituted rings): C numbers the equivalent arms
                 // so that the first parity is '-'; one automorphism flips every such centre, and the mirror image is the same compound
+                if !tie_locals.iter().all(|&x| tie_locals.iter().any(|&y| y != x && ring_component(&cadj, x) == ring_component(&cadj, y) && ring_component(&cadj, x) != usize::MAX)) {
+                    { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO tie-partner {}", line!()); } return Err(Unsupported::Stereo) };
+                }
                 if stereo.len() != tie_ranks.len() || stereo.len() < 2 {
                     { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO tie-mixed {}", line!()); } return Err(Unsupported::Stereo) };
                 }
