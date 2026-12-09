@@ -804,6 +804,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         let mut meso = false;
         let mut either_seen = false;
         let mut cage_unc = false;
+        let mut other_unc = false;
         let mut cage_locals: Vec<(u16, usize)> = Vec::new();
         let mut either_bonds: Vec<(u16, u16)> = Vec::new();
         let mut either_bonds_other = false;
@@ -885,11 +886,11 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         // equivalent neighbours that are stereocentres themselves (S/P/As/Se, N+) make this centre pseudo-asymmetric
                         let nb_atoms: Vec<usize> = (0..v).filter(|&k| keep[a.neighbor[k] as usize]).map(|k| a.neighbor[k] as usize).collect();
                         if nb_atoms.iter().enumerate().any(|(x, &u)| nb_atoms.iter().skip(x + 1).any(|&w| st_symm[local[&newidx[u]]] == st_symm[local[&newidx[w]]] && (matches!(atoms_in[u].el_number, 15 | 33) || (matches!(atoms_in[u].el_number, 16 | 34) && (atoms_in[u].valence >= 3 || atoms_in[u].charge != 0)) || (atoms_in[u].el_number == 7 && atoms_in[u].charge != 0)))) {
-                            { undef_uncertain = true; if std::env::var("ST_DEBUG").is_ok() { eprintln!("UNC {}", line!()); } }
+                            { undef_uncertain = true; other_unc = true; if std::env::var("ST_DEBUG").is_ok() { eprintln!("UNC {}", line!()); } }
                         }
                         let eq_nonring = nbl.iter().enumerate().any(|(x, &u)| nbl.iter().skip(x + 1).any(|&w| st_symm[u] == st_symm[w] && !ring_through(&cadj, li, u, w)));
                         if sy.windows(2).all(|w| w[0] != w[1]) && (0..v).any(|k| a.bond_stereo[k] < 0) {
-                            { undef_uncertain = true; if std::env::var("ST_DEBUG").is_ok() { eprintln!("UNC {}", line!()); } } // a neighbour's wedge ends here: C may still derive a parity
+                            { undef_uncertain = true; other_unc = true; if std::env::var("ST_DEBUG").is_ok() { eprintln!("UNC {}", line!()); } } // a neighbour's wedge ends here: C may still derive a parity
                         } else if sy.windows(2).all(|w| w[0] != w[1]) {
                             { undefined_centre = true; undef_ranks.push(c.canon_rank[li]); }
                         } else if polycyclic_at(&cadj, li) && !eq_nonring && {
@@ -1574,7 +1575,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     cage_locals.push((c.canon_rank[others[0]], others[0]));
                 }
             }
-            if (cage_locals.len() == 4 || (cage_locals.len() >= 2 && (cage_locals.len() == 2 && cage_locals.iter().any(|&(_, l)| cadj[l].len() >= 4) || (0..m).all(|x| ring_component(&cadj, x) != ring_component(&cadj, cage_locals[0].1) || (0..atoms_in[idx[members[x]]].valence as usize).all(|k| atoms_in[idx[members[x]]].bond_type[k] == 1 || (atoms_in[idx[members[x]]].bond_type[k] == 2 && {
+            if !other_unc && (cage_locals.len() == 4 || (cage_locals.len() >= 2 && (cage_locals.len() == 2 && cage_locals.iter().any(|&(_, l)| cadj[l].len() >= 4) || (0..m).all(|x| ring_component(&cadj, x) != ring_component(&cadj, cage_locals[0].1) || (0..atoms_in[idx[members[x]]].valence as usize).all(|k| atoms_in[idx[members[x]]].bond_type[k] == 1 || (atoms_in[idx[members[x]]].bond_type[k] == 2 && {
                     // isolated ring C=C (not conjugated with another sp2 ring atom)
                     let xa = &atoms_in[idx[members[x]]];
                     let nb = xa.neighbor[k] as usize;
