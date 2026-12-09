@@ -732,7 +732,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         };
         let none_code: u16 = 511 * 16;
         let has_iso = (0..m).any(|l| iso_code(l) != none_code);
-        if has_iso && (!tgroups.is_empty()) {
+        if has_iso && !tgroups.is_empty() && (0..m).any(|l| { let (a, b) = iso_h[idx[members[l]]]; a + b > 0 }) {
             return Err(Unsupported::Isotopes);
         }
         let numi: Vec<u16> = if has_iso { (0..m).map(iso_code).collect() } else { Vec::new() };
@@ -741,6 +741,9 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         } else {
             let gi: Vec<(Vec<usize>, u16)> = tgroups.iter().map(|g| (g.endpoints.clone(), g.num_h as u16)).collect();
             let (c, gord) = canon::canonicalize_taut(&cadj, &inv, &numh, &gi).map_err(|_| Unsupported::TooSymmetric)?;
+            if has_iso && (0..m).any(|l| iso_code(l) != none_code && (0..m).any(|k| k != l && c.bare_symm[k] == c.bare_symm[l])) {
+                return Err(Unsupported::Isotopes); // isotopes may split a bare orbit: labelling not reproduced
+            }
             let mut tv: Vec<u16> = vec![gord.len() as u16];
             // groups with equally many endpoints are ordered by their canonical endpoint lists
             let mut keyed: Vec<(Vec<u16>, i32, usize)> = gord
