@@ -1607,6 +1607,19 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             })) {
                 { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO cyclopropane ylidene {}", line!()); } return Err(Unsupported::Stereo) };
             }
+            if !stereo.is_empty() && st_symm.len() == m && (0..m).any(|x| {
+                // allene axis with stereo-capable ends: C lists it as `?` (or defines it) next to other stereo: not ported
+                let a = &atoms_in[idx[members[x]]];
+                let dbl: Vec<usize> = (0..a.valence as usize).filter(|&k| a.bond_type[k] == 2).map(|k| a.neighbor[k] as usize).collect();
+                a.el_number == 6 && dbl.len() == 2 && dbl.iter().all(|&e| {
+                    let el = match members.iter().position(|&g| g == e) { Some(l) => l, None => return false };
+                    if atoms_in[e].el_number != 6 { return false; }
+                    let others: Vec<usize> = cadj[el].iter().cloned().filter(|&y| y != x).collect();
+                    (others.len() == 1 && num_h[e] >= 1) || (others.len() == 2 && st_symm[others[0]] != st_symm[others[1]])
+                })
+            }) {
+                { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO allene {}", line!()); } return Err(Unsupported::Stereo) };
+            }
             if either_seen && !bstereo.is_empty() {
                 { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO either+bond {}", line!()); } return Err(Unsupported::Stereo) };
             }
