@@ -530,35 +530,6 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             return Err(Unsupported::Metal);
         }
     }
-    // 3D coordinates: double-bond (cis/trans) stereo is derived from the xy projection only, so refuse acyclic stereo-capable double bonds
-    if !ignore_stereo && atoms_in.iter().any(|x| x.z != 0.0) {
-        for (i, a) in atoms_in.iter().enumerate() {
-            for k in 0..a.valence as usize {
-                let j = a.neighbor[k] as usize;
-                if j <= i || a.bond_type[k] == 1 || !matches!(a.el_number, 6 | 7 | 15 | 16) || !matches!(atoms_in[j].el_number, 6 | 7 | 15 | 16) { continue; }
-                let heavy = |x: usize| (0..atoms_in[x].valence as usize).filter(|&q| atoms_in[atoms_in[x].neighbor[q] as usize].el_number != 1).count();
-                if heavy(i) < 2 || heavy(j) < 2 { continue; }
-                // is the bond in a ring? search from i to j without the bond
-                let mut seen = vec![false; atoms_in.len()];
-                let mut st = vec![i];
-                seen[i] = true;
-                let mut ring = false;
-                while let Some(u) = st.pop() {
-                    for q in 0..atoms_in[u].valence as usize {
-                        let w = atoms_in[u].neighbor[q] as usize;
-                        if (u == i && w == j) || seen[w] { continue; }
-                        if w == j { ring = true; break; }
-                        seen[w] = true;
-                        st.push(w);
-                    }
-                    if ring { break; }
-                }
-                if !ring {
-                    { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO 3D double bond {}", line!()); } return Err(Unsupported::Stereo) };
-                }
-            }
-        }
-    }
     // valence-abnormal atoms get proton-transfer/other normalisation that is not implemented
     for (i, a) in atoms_in.iter().enumerate() {
         let v = a.valence as usize;
@@ -1584,7 +1555,25 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     let (pa, pb) = (&atoms_in[ia], &atoms_in[ib]);
                     let ax = [pb.x - pa.x, pb.y - pa.y];
                     let cross = |o: usize, from: &InpAtom| ax[0] * (atoms_in[o].y - from.y) - ax[1] * (atoms_in[o].x - from.x);
-                    let (sa_, sb_) = (cross(ta, pa), cross(tb, pa));
+                    let (mut sa_, mut sb_) = (cross(ta, pa), cross(tb, pa));
+                    if atoms_in.iter().any(|x| x.z != 0.0) {
+                        // 3D: compare the substituents' components perpendicular to the double-bond axis
+                        let d = [pb.x - pa.x, pb.y - pa.y, pb.z - pa.z];
+                        let dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+                        let perp = |o: usize, from: &InpAtom| {
+                            let v = [atoms_in[o].x - from.x, atoms_in[o].y - from.y, atoms_in[o].z - from.z];
+                            let t = (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / dd;
+                            [v[0] - t * d[0], v[1] - t * d[1], v[2] - t * d[2]]
+                        };
+                        let (u, w) = (perp(ta, pa), perp(tb, pb));
+                        let (lu, lw) = ((u[0] * u[0] + u[1] * u[1] + u[2] * u[2]).sqrt(), (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt());
+                        let cosd = if lu > 1e-6 && lw > 1e-6 { (u[0] * w[0] + u[1] * w[1] + u[2] * w[2]) / (lu * lw) } else { 0.0 };
+                        if cosd.abs() < 0.5 {
+                            { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO 3D twisted {}", line!()); } return Err(Unsupported::Stereo) };
+                        }
+                        sa_ = 1.0;
+                        sb_ = if cosd > 0.0 { 1.0 } else { -1.0 };
+                    }
                     if sa_.abs() < 1e-6 || sb_.abs() < 1e-6 {
                         { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                     }
