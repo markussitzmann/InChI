@@ -205,14 +205,15 @@ fn tetra_2d_ambiguity(c: &[V3; 4], n: usize, min_angle: f64) -> i32 {
 
 /// Does C give the centre a defined parity? `nb` are the neighbour vectors as C builds them (x, y, z = +-|xy| for wedges,
 /// raw, explicit H first); `has_h`: an implicit H is added as the fourth neighbour.
-pub fn c_parity_defined(nb: &[[f64; 3]], has_h: bool) -> bool {
+pub fn c_parity_defined(nb: &[[f64; 3]], has_h: bool, flat: bool) -> bool {
     const MIN_SINE: f64 = 0.03;
     const MIN_ANGLE: f64 = 0.10;
     const MIN_BOND_LEN: f64 = 0.000001;
     let j1 = nb.len();
     if j1 != 3 && j1 != 4 { return true; }
-    let num_z = nb.iter().filter(|v| v[2] != 0.0).count();
-    let b2d = num_z > 0; // every z-bearing neighbour is a wedge in a 2D molfile
+    // flat (2D) centre: z-bearing neighbours are wedges; otherwise every neighbour is a 3D vector
+    let num_z = if flat { nb.iter().filter(|v| v[2] != 0.0).count() } else { nb.len() };
+    let b2d = flat && num_z > 0;
     let mut c = [[0.0f64; 3]; 4];
     let (mut rmax, mut rmin) = (0.0f64, 0.0f64);
     for j in 0..j1 {

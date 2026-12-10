@@ -520,7 +520,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             }
         }
         let v = a.valence as usize;
-        if !ignore_stereo && (a.z != 0.0 || a.bond_stereo[..v].iter().any(|&s| s != 0 && s != 1 && s != 6 && s != -1 && s != -6 && s != 3)) {
+        if !ignore_stereo && (a.bond_stereo[..v].iter().any(|&s| s != 0 && s != 1 && s != 6 && s != -1 && s != -6 && s != 3)) {
             { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
         }
         if a.bond_type[..v].iter().any(|&b| b == 9) {
@@ -528,6 +528,35 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
         }
         if ELEMENTS.get(a.el_number as usize + 1).map_or(false, |e| e.el_type != 0) && !(matches!(a.el_number, 13 | 31 | 49 | 50 | 51 | 81 | 82 | 83) || (matches!(a.el_number, 3 | 11 | 19 | 37 | 55) && a.valence == 0 && a.charge == 1) || ((matches!(a.el_number, 3 | 11 | 12 | 20 | 26 | 30 | 38 | 56 | 80) || ((0..a.valence as usize).all(|k| atoms_in[a.neighbor[k] as usize].el_number == 6))) && a.valence >= 1 && a.charge == 0 && !atoms_in.iter().any(|x| x.charge != 0))) /* covalently bonded main-group metals: ordinary atoms of a Molecular Inorganics InChI */ {
             return Err(Unsupported::Metal);
+        }
+    }
+    // 3D coordinates: double-bond (cis/trans) stereo is derived from the xy projection only, so refuse acyclic stereo-capable double bonds
+    if !ignore_stereo && atoms_in.iter().any(|x| x.z != 0.0) {
+        for (i, a) in atoms_in.iter().enumerate() {
+            for k in 0..a.valence as usize {
+                let j = a.neighbor[k] as usize;
+                if j <= i || a.bond_type[k] == 1 || !matches!(a.el_number, 6 | 7 | 15 | 16) || !matches!(atoms_in[j].el_number, 6 | 7 | 15 | 16) { continue; }
+                let heavy = |x: usize| (0..atoms_in[x].valence as usize).filter(|&q| atoms_in[atoms_in[x].neighbor[q] as usize].el_number != 1).count();
+                if heavy(i) < 2 || heavy(j) < 2 { continue; }
+                // is the bond in a ring? search from i to j without the bond
+                let mut seen = vec![false; atoms_in.len()];
+                let mut st = vec![i];
+                seen[i] = true;
+                let mut ring = false;
+                while let Some(u) = st.pop() {
+                    for q in 0..atoms_in[u].valence as usize {
+                        let w = atoms_in[u].neighbor[q] as usize;
+                        if (u == i && w == j) || seen[w] { continue; }
+                        if w == j { ring = true; break; }
+                        seen[w] = true;
+                        st.push(w);
+                    }
+                    if ring { break; }
+                }
+                if !ring {
+                    { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO 3D double bond {}", line!()); } return Err(Unsupported::Stereo) };
+                }
+            }
         }
     }
     // valence-abnormal atoms get proton-transfer/other normalisation that is not implemented
@@ -902,7 +931,9 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
             for (li, &g) in members.iter().enumerate() {
                 let a = &atoms_in[idx[g]];
                 let v = a.valence as usize;
-                let wedged = (0..v).any(|k| a.bond_stereo[k] > 0 && !(a.bond_stereo[k] == 3 && a.bond_type[k] == 2));
+                let wedged_real = (0..v).any(|k| a.bond_stereo[k] > 0 && !(a.bond_stereo[k] == 3 && a.bond_type[k] == 2));
+                let nonflat = (0..v).any(|k| (a.z - atoms_in[a.neighbor[k] as usize].z).abs() > 1e-6);
+                let wedged = wedged_real || nonflat;
                 if !wedged {
                     // an unmarked but stereogenic centre would be reported as `?` by C
                     if matches!(a.el_number, 15 | 33 | 16 | 34) && a.charge == 0 && st_symm.len() == m && v == 3 && num_h[idx[g]] == 0 {
@@ -1047,8 +1078,18 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     && (0..v).all(|k| a.bond_stereo[k] >= 0 && keep[a.neighbor[k] as usize])
                     && !tgroups.iter().any(|t| t.endpoints.contains(&li) || (0..v).any(|k| t.endpoints.contains(&local[&newidx[a.neighbor[k] as usize]])));
                 let ok = ok || ok_p;
+                let tot_nb = v - (0..v).filter(|&k| !keep[a.neighbor[k] as usize]).count() + num_h[idx[g]] as usize;
+                let no_centre = a.charge == 0 && match a.el_number {
+                    6 => (0..v).any(|k| a.bond_type[k] != 1) || tot_nb != 4 || num_h[idx[g]] >= 2,
+                    8 => true,
+                    7 => (0..v).any(|k| a.bond_type[k] != 1) || tot_nb != 3 || num_h[idx[g]] >= 1,
+                    _ => false,
+                };
+                if !ok && !wedged_real && no_centre {
+                    continue; // 3D coordinates: not a stereo centre type
+                }
                 if !ok {
-                    { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {} z={} chg={} tg={} symm={} v={} h={}", line!(), a.el_number, a.charge, !tgroups.is_empty(), c.symm.len() == m, v, num_h[idx[g]]); } return Err(Unsupported::Stereo) };
+                    { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {} real={} nonflat={} bt={:?} z={} chg={} tg={} symm={} v={} h={}", line!(), wedged_real, nonflat, &a.bond_type[..v], a.el_number, a.charge, !tgroups.is_empty(), c.symm.len() == m, v, num_h[idx[g]]); } return Err(Unsupported::Stereo) };
                 }
                 // quaternary centres in polycycles (quinuclidinium, DABCO salts...) use the ordinary parity rules: no extra refusal
                 // neighbours with canonical numbers; symmetric neighbours make the centre non-stereogenic
@@ -1080,11 +1121,12 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
                 }
                 nb.sort_unstable();
+                let flat_c = (0..a.valence as usize).all(|i| (a.z - atoms_in[a.neighbor[i] as usize].z).abs() <= 1e-6);
                 let pos = |k: usize| {
                     let b = &atoms_in[a.neighbor[k] as usize];
                     let (dx, dy) = (b.x - a.x, b.y - a.y);
                     let len = (dx * dx + dy * dy).sqrt();
-                    let dz = match a.bond_stereo[k] { 1 => len, 6 => -len, _ => 0.0 };
+                    let dz = if !flat_c { b.z - a.z } else { match a.bond_stereo[k] { 1 => len, 6 => -len, _ => 0.0 } };
                     // C scales every neighbour vector to unit length (STEREO_CENTER_BONDS_NORM): matters when the centre lies outside the neighbours' hull
                     let l3 = (dx * dx + dy * dy + dz * dz).sqrt();
                     if l3 > 1e-9 {
@@ -1102,7 +1144,7 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                             if d > std::f64::consts::PI {
                                 d = 2.0 * std::f64::consts::PI - d;
                             }
-                            if d < 0.02 {
+                            if d < 0.02 && flat_c {
                                 if st_symm.len() == m {
                                     ovl = true; // C: ambiguous geometry, the parity is omitted (undefined)
                                     break;
@@ -1122,14 +1164,15 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                         let b = &atoms_in[a.neighbor[k] as usize];
                         let (dx, dy) = (b.x - a.x, b.y - a.y);
                         let len = (dx * dx + dy * dy).sqrt();
-                        let dz = match a.bond_stereo[k] { 1 => len, 6 => -len, _ => 0.0 };
+                        let dz = if !flat_c { b.z - a.z } else { match a.bond_stereo[k] { 1 => len, 6 => -len, _ => 0.0 } };
                         [dx, dy, dz]
                     };
                     let mut order: Vec<usize> = ks.iter().cloned().filter(|&k| !keep[a.neighbor[k] as usize]).collect();
                     order.extend(ks.iter().cloned().filter(|&k| keep[a.neighbor[k] as usize]));
                     let vecs: Vec<[f64; 3]> = order.iter().map(|&k| raw(k)).collect();
                     let has_h = vv == 3;
-                    if !stereo::c_parity_defined(&vecs, has_h) {
+                    if std::env::var("C2D_DEBUG").is_ok() { eprintln!("C2D vv={} flat={} vecs={:?} def={}", vv, flat_c, vecs, stereo::c_parity_defined(&vecs, has_h, flat_c)); }
+                    if !stereo::c_parity_defined(&vecs, has_h, flat_c) {
                         undefined_centre = true;
                         undef_ranks.push(c.canon_rank[li]);
                         continue;
