@@ -1140,38 +1140,6 @@ pub fn inchi_with(atoms_in: &[InpAtom], ignore_stereo: bool) -> Result<String, U
                     let sum = [p[0][0] + p[1][0] + p[2][0], p[0][1] + p[1][1] + p[2][1], p[0][2] + p[1][2] + p[2][2]];
                     p.insert(0, [-sum[0], -sum[1], -sum[2]]); // implicit H is the lowest
                 }
-                if vv == 4 {
-                    // empirical (InChI Technical Manual table 9): exactly two wedges of one kind that
-                    // are neighbours in angular order give no parity
-                    let mut dirs: Vec<(f64, i8)> = ks.iter().map(|&k| { let q = pos(k); (q[1].atan2(q[0]), a.bond_stereo[k]) }).collect();
-                    dirs.sort_by(|x, y| x.0.partial_cmp(&y.0).unwrap());
-                    let w: Vec<usize> = (0..4).filter(|&j| dirs[j].1 != 0).collect();
-                    let same = w.iter().all(|&j| dirs[j].1 == dirs[w[0]].1);
-                    let opposite = w.len() == 2 && (w[1] - w[0]) == 2;
-                    let alternating = w.len() == 4 && (0..4).all(|j| dirs[j].1 != dirs[(j + 1) % 4].1);
-                    if !(w.len() == 1 || (w.len() == 3 && same) || (opposite && same) || alternating) {
-                        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
-                    }
-                }
-                if vv == 3 && ks.iter().any(|&k| a.bond_stereo[k] == 1) && ks.iter().any(|&k| a.bond_stereo[k] == 6) {
-                    { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
-                }
-                if vv == 3 && ({
-                    // all three neighbours in a half plane: with exactly one wedge on the angularly middle bond C finds no parity (Technical Manual table 10)
-                    let mut o: Vec<(f64, i8)> = ks.iter().map(|&k| { let q = pos(k); (q[1].atan2(q[0]), a.bond_stereo[k]) }).collect();
-                    o.sort_by(|x, y| x.0.partial_cmp(&y.0).unwrap());
-                    let gmax = (0..3).map(|j| { let d = o[(j + 1) % 3].0 - o[j].0; if d <= 0.0 { d + std::f64::consts::TAU } else { d } }).fold(0.0f64, f64::max);
-                    let jmax = (0..3).find(|&j| { let d = o[(j + 1) % 3].0 - o[j].0; (if d <= 0.0 { d + std::f64::consts::TAU } else { d }) == gmax }).unwrap();
-                    let mid = (jmax + 2) % 3; // the bond between the two ends of the half plane
-                    o.iter().filter(|x| x.1 != 0).count() == 1 && o[mid].1 != 0
-                }) {
-                    let mut ang: Vec<f64> = ks.iter().map(|&k| { let q = pos(k); q[1].atan2(q[0]) }).collect();
-                    ang.sort_by(|a, b| a.partial_cmp(b).unwrap());
-                    let gaps = [ang[1] - ang[0], ang[2] - ang[1], ang[0] + std::f64::consts::TAU - ang[2]];
-                    if gaps.iter().any(|&g| g > std::f64::consts::PI - 0.01) {
-                        { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
-                    }
-                }
                 let sg = stereo::volume_sign([p[0], p[1], p[2], p[3]]);
                 if sg == 0 {
                     { if std::env::var("ST_DEBUG").is_ok() { eprintln!("STEREO {}", line!()); } return Err(Unsupported::Stereo) };
